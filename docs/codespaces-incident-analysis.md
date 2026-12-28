@@ -2,7 +2,7 @@
 
 [Documentation and contents](../README.md#documentation-and-contents) · [ADR-001: Defer Yarn APT repair](decisions/0001-defer-yarn-apt-repair.md)
 
-**Status:** Manual provisioning, the simulator build, and the toolchain check passed in the existing Codespace. A fresh Codespace opened with the hooks disabled, but bootstrap reproduced the Yarn signature failure. The original creation failure is unexplained, and the startup hooks remain disabled.
+**Status:** Manual provisioning, the simulator build, and the toolchain check passed in the existing Codespace. A fresh Codespace opened with the hooks disabled, but bootstrap reproduced the Yarn signature failure. The original creation failure is unexplained. The Ubuntu 26.04 follow-up below records the recovery and lifecycle verification.
 
 ## What happened
 
@@ -34,7 +34,7 @@ bash scripts/check-codespace.sh CODESPACE_NAME
 
 The runner polls every 15 seconds and waits up to 600 seconds by default, based on the observed wait plus headroom. Override with `CODESPACE_POLL_SECONDS` and `CODESPACE_WAIT_SECONDS`. Once available, it runs bootstrap, doctor, and Bats over SSH, reports each exit status, and prints the remote log path. It does not alter inherited APT sources or re-enable hooks.
 
-## Verify before re-enabling the hooks
+## Verification procedure used before re-enabling the hooks
 
 Run the smoke runner against a fresh Codespace with the hooks still disabled. If creation fails at `Cloning...` again, preserve the creation log and seek the underlying clone error rather than attributing it to bootstrap. For a manual run from the Codespace repository root:
 
@@ -53,3 +53,7 @@ Run doctor and Bats after bootstrap succeeds. Once all three pass in the fresh C
 The automated runner was blocked before provisioning by `gh codespace ssh`: the slimmer `devcontainers/base:resolute` image lacks `sshd`. SSH needs to be provisioned and verified separately if the remote runner is required. The browser-terminal checks do not depend on SSH.
 
 A separate terminal task installed `uv` 0.14.0 and `uvx` into `/home/vscode/.local/bin`, then used `uv python install` to install CPython 3.15.3. That task was not part of the smoke command. Doctor reported Python 3.14.4 from the environment it checked; the separate install does not show that Doctor or the repository switched to 3.15.
+
+## Startup hooks restored
+
+The full rebuild at `fdf05ce` passed the SSH-based smoke test with no manual SSH installation or APT source edits. After restoring both lifecycle hooks, a local Dev Containers CLI run on the Ubuntu 26.04 image verified that creation ran bootstrap and then Doctor, and that restarting ran Doctor without rerunning bootstrap. All 12 Bats tests and both C++ tests passed. A fresh GitHub Codespaces creation and restart with the restored hooks still need verification.
