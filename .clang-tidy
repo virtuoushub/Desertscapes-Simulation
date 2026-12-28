@@ -1,0 +1,2 @@
+Checks: '-*,clang-analyzer-core.*,clang-analyzer-cplusplus.*'
+HeaderFilterRegex: '(^|/)Code/Include/(basics|desert|noise|vec)\.h$'

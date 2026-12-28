@@ -16,7 +16,7 @@ This implementation has been labelled by the GRSI (Graphics Replicability Stamp 
 ### Documentation and contents
 
 - [Repository overview](docs/repository-overview.md) — [Architecture](docs/repository-overview.md#3-architecture-and-data-model) · [Entry points](docs/repository-overview.md#4-main-entry-points) · [Reading path](docs/repository-overview.md#6-recommended-reading-path) · [Where to make changes](docs/repository-overview.md#7-where-to-make-changes)
-- [Build and run](docs/repository-overview.md#5-how-to-build-and-run) — [Codespaces and Dev Containers](#codespaces-and-dev-containers) · [Testing](#testing) · [Example heightmaps](Results/)
+- [Build and run](docs/repository-overview.md#5-how-to-build-and-run) — [Codespaces and Dev Containers](#codespaces-and-dev-containers) · [Testing](#testing) · [C++ quality checks](#c-quality-checks) · [Example heightmaps](Results/)
 - [GCC 13 compatibility: why the JPEG exporter includes `<cstdint>`](docs/gcc-13-header-dependencies.md)
 - [ThreadSanitizer startup failure: incident analysis](docs/threadsanitizer-incident-analysis.md)
 - [Important notes](#important-notes) · [Citation](#citation) · [Missing features](#missing)
@@ -45,6 +45,20 @@ Running the program will output 4 .jpg files (heightmaps/elevation maps) in the 
 * Ubuntu 16.04: cd ./G++/ && make && ./Out/Desertscape
 
 If you can't compile or run the code, the four example heightmaps are available in [Results/](Results/).
+
+### C++ quality checks
+
+On Ubuntu 24.04 or in the Codespace, install the optional tools and run the check from the repository root:
+
+```bash
+sudo apt-get install bear clang-format clang-tidy cppcheck libomp-dev python3
+bash scripts/check-cpp.sh           # check tracked and staged C++ changes since HEAD
+bash scripts/check-cpp.sh HEAD~1   # include the last commit in the formatting comparison
+```
+
+Stage new C++ files before checking them. `git clang-format` uses [`.clang-format`](.clang-format) to show a patch for changed lines without rewriting files. Formatting differences fail the command. To apply the patch to the changed lines yourself, use `git clang-format HEAD -- Code tests scripts/obj-verification ':(exclude)Code/Include/stb_image_write.h'` and review the result.
+
+Bear records a fresh GNU Make build in the printed evidence directory rather than overwriting the normal build. Its `compile_commands.json` records the actual compiler arguments for the application sources and can also be used by editors. The check runs clang-tidy with [`.clang-tidy`](.clang-tidy) and cppcheck with a copy of that database that omits the explicit system include path (`-I/usr/include`), letting cppcheck use its library models. Vendored `stb_image_write.h` is excluded from formatting checks and cppcheck diagnostics. Analyzer findings are **advisory**; read `clang-tidy.log` and `cppcheck.log` even on success. Formatting differences, build failures, and analyzer tool failures return a nonzero status. Run `make -C tests` separately for the C++ regression tests.
 
 ### Citation
 If you use this code in any way, please credit the original article:
