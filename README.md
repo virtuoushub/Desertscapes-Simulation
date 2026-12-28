@@ -18,6 +18,17 @@ This implementation has been labelled by the GRSI (Graphics Replicability Stamp 
 Hence, the results as well as the timings may differ from the ones in the paper.
 * This is **research** code provided without any warranty. However, if you have any problem you can still send me an email or create an issue.
 
+### Codespaces and Dev Containers
+
+On creation or rebuild, `.devcontainer/bootstrap.sh` configures GitHub CLI's official APT repository, installs or updates `build-essential`, `git`, and `gh`, and builds `G++/Out/Desertscape`. It needs network access and passwordless sudo. It does not upgrade unrelated packages or run the simulation.
+
+On each start, `.devcontainer/doctor.sh` checks the tools and compiles and runs a small C++14/OpenMP test offline. To repeat either step from the repository root:
+
+```bash
+bash .devcontainer/bootstrap.sh  # Set up tools and build
+bash .devcontainer/doctor.sh     # Check the environment without installing anything
+```
+
 ### Testing
 Running the program will output 4 .jpg files (heightmaps/elevation maps) in the current directory. Tests have been made on:
 * Visual Studio 2017: double click on the solution in ./VS2017/ and Ctrl + F5 to run

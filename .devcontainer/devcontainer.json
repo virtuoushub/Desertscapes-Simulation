@@ -1,1 +1,12 @@
-{"image":"mcr.microsoft.com/devcontainers/universal:2"}
+{
+	"image": "mcr.microsoft.com/devcontainers/universal:2",
+	"postCreateCommand": ["bash", ".devcontainer/bootstrap.sh"],
+	"postStartCommand": ["bash", ".devcontainer/doctor.sh"],
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"ms-vscode.cpptools-extension-pack"
+			]
+		}
+	}
+}
