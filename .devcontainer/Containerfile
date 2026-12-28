@@ -3,3 +3,6 @@ FROM mcr.microsoft.com/devcontainers/base:resolute
 
 # The remote smoke runner uses the Codespaces-managed SSH connection.
 RUN --mount=type=bind,source=install-sshd.sh,target=/tmp/install-sshd.sh ["bash", "/tmp/install-sshd.sh"]
+
+# Resolve system packages before the Codespaces lifecycle commands run.
+RUN --mount=type=bind,source=bootstrap.sh,target=/tmp/bootstrap.sh ["bash", "/tmp/bootstrap.sh", "--provision-only"]

@@ -1,6 +1,6 @@
 {
 	"build": { "dockerfile": "Containerfile" },
-	"postCreateCommand": ["bash", ".devcontainer/bootstrap.sh"],
+	"postCreateCommand": ["make", "-C", "G++"],
 	"postStartCommand": ["bash", ".devcontainer/doctor.sh"],
 	"customizations": {
 		"vscode": {

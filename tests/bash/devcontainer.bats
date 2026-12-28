@@ -73,6 +73,15 @@ teardown() {
     [[ $output == *'OK: fixture shfmt'* ]]
 }
 
+@test "integration: image provisioning installs tools without a workspace build" {
+    mkdir -p "$SANDBOX/image"
+    cp "$CHECKOUT/.devcontainer/bootstrap.sh" "$SANDBOX/image/bootstrap.sh"
+    run bash "$SANDBOX/image/bootstrap.sh" --provision-only
+    [ "$status" -eq 0 ]
+    grep -Eq '^apt-get install .* bats ' "$COMMAND_LOG"
+    if grep -q '^make ' "$COMMAND_LOG"; then return 1; fi
+}
+
 @test "integration: an available distro shfmt requires no Go install" {
     run bash "$CHECKOUT/.devcontainer/bootstrap.sh"
     [ "$status" -eq 0 ]

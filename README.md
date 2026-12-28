@@ -28,7 +28,7 @@ Hence, the results as well as the timings may differ from the ones in the paper.
 
 ### Codespaces and Dev Containers
 
-On creation, the devcontainer runs `.devcontainer/bootstrap.sh`; on each start it runs `.devcontainer/doctor.sh`. Bootstrap configures GitHub CLI's official APT repository, installs the build and quality tools (including Bats), and builds `G++/Out/Desertscape`. It needs network access and passwordless sudo. If APT does not provide `shfmt`, bootstrap uses the image's Go toolchain to install a pinned version in `$HOME/.local/bin`.
+The devcontainer image installs system tools at build time. On creation, `postCreateCommand` builds `G++/Out/Desertscape` from the workspace; on each start, `postStartCommand` runs `.devcontainer/doctor.sh`. Neither hook runs APT. Manual bootstrap refreshes the tools and builds the simulator. It needs network access and passwordless sudo and uses an available Go toolchain to install pinned `shfmt` into `$HOME/.local/bin` if APT does not provide it.
 
 An APT source that fails signature verification (such as an inherited Yarn source with a missing key) stops bootstrap before package installation. Repair that source using its publisher's instructions or disable it if unused; do not bypass verification. Doctor checks the tools and compiles and runs a small C++14/OpenMP test offline. From the repository root:
 
