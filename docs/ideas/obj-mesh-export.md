@@ -36,7 +36,7 @@ A temporary C++14/OpenMP driver ran the same 300 transverse steps as [`main.cpp`
 | --- | --- |
 | Transverse positions | All 65,536 vertices matched the 256 × 256 source grid within OBJ text precision. Both horizontal axes span 0–256; the elevation range was approximately 0.708–5.856, with a maximum absolute elevation error of 0.0000051. |
 | Transverse triangles | All 130,050 triangles wound upward, with two per grid cell and no unreferenced vertices. |
-| Transverse vertex normals | The exporter writes normal components in X/Z/Y order but positions in X/Y/Z order (Y-up). All 65,536 normals matched the swapped finite-difference reference within `1e-5`, using the exporter's vertical weight to isolate the axis change. Of those, 32,301 had a negative Y component despite the upward face winding. |
+| Transverse vertex normals | At the time of the spike, the exporter wrote normal components in X/Z/Y order but positions in X/Y/Z order (Y-up). All 65,536 normals matched the swapped finite-difference reference within `1e-5`, using the exporter's vertical weight to isolate the axis change. Of those, 32,301 had a negative Y component despite the upward face winding. |
 | Non-square fixture | A test-only 3 × 4 subclass exposed unsupported grid assumptions: 10 distinct positions for 12 vertex records, no valid coverage in the last strip, plus two downward and one degenerate projected triangle. The public constructors create square grids; this does not show a problem with the transverse topology. |
 | Local browser | Online 3D Viewer 0.16.0, served on loopback, loaded all vertices and triangles in headless Chromium 141. Orbit and zoom worked; screenshots showed recognizable transverse ridges and an intact boundary, but the visual check did not validate the shading normals. |
 | Blender | Blender 4.5.3 imported the same OBJ in background mode with Forward `-Z` and Up `Y`. Counts matched, the elevation mapped to world Z, all face normals pointed up, and the mesh retained custom normals. No interactive Blender shading check was performed. |
@@ -47,11 +47,15 @@ Local evidence, if still present: `/tmp/desert-obj-spike.yQvaHU/` contains `prob
 
 ## Normal-Axis Fix
 
-`Desertscapes-Simulation-r23` fixed OBJ normal serialization to use the same X/Y/Z order as positions, with Y up. The exporter still uses its existing slope weighting. `make -C tests` checks an asymmetrically sloped 3 × 3 grid for the expected unit normals and upward face winding; the test failed on the original serializer and passed after the fix.
+Commit `7794a5e` (2019-09-04) moved vertex elevation from Z to Y and began writing normal components in X/Z/Y order. But [`Vector2::ToVector3()`](../../Code/Include/vec.h) already put the normal's vertical component in Y. Commit `8186825` (2019-10-24) flipped the sign of the computed normal without changing the write order. In that version, a flat patch had an upward computed normal `(0, 1, 0)` but was written as `vn 0 0 1`, sideways relative to the mesh. The history shows an extra swap, not a missing conversion; it does not establish the original author's intent.
+
+Commit `af40006` (`Desertscapes-Simulation-r23`) removed only the extra swap. Normals now use the same X/Y/Z order as positions, with Y up. The gradient calculation, vertical weight of `2`, vertex positions, and face winding are unchanged. `make -C tests` checks an asymmetrically sloped 3 × 3 grid for the expected unit normals and upward face winding; the test failed on the original serializer and passed after the fix.
 
 A fresh transverse export had all 65,536 normals match the Y-up finite-difference reference within `1e-5`, with none pointing downward. Every vertex still matched the source grid within OBJ text precision, and all 130,050 triangles wound upward and covered the grid. The same OBJ loaded in Online 3D Viewer 0.16.0 and imported in Blender 4.5.3 with Forward `-Z` and Up `Y`. Local rerun evidence is in `/tmp/desert-obj-normals.SZ1MMi/` if still present. This fix does not add rectangular-grid support (`Desertscapes-Simulation-4vh`), an export flag, or new default outputs.
 
 ## Repeat the Viewer Checks
+
+OBJ export remains a research and verification tool. There is no OBJ command-line option, and the normal simulator still writes only JPEGs.
 
 From a checkout with Docker and a running local Linux-container engine:
 
