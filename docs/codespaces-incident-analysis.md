@@ -57,3 +57,7 @@ A separate terminal task installed `uv` 0.14.0 and `uvx` into `/home/vscode/.loc
 ## Startup hooks restored
 
 The full rebuild at `fdf05ce` passed the SSH-based smoke test with no manual SSH installation or APT source edits. After restoring both lifecycle hooks, a local Dev Containers CLI run on the Ubuntu 26.04 image verified that creation ran bootstrap and then Doctor, and that restarting ran Doctor without rerunning bootstrap. All 12 Bats tests and both C++ tests passed. A fresh GitHub Codespaces creation and restart with the restored hooks still need verification.
+
+On a subsequent GitHub Codespaces full rebuild at `d506003`, the lifecycle log showed `postCreateCommand` start at 23:50:26 UTC and exit `100` at 23:51:04 UTC. APT downloaded packages, but APT and `dpkg` later could not open several `.deb` files in `/var/cache/apt/archives/`. The log does not identify what removed them. GitHub skipped subsequent user commands, so `postStartCommand` was not verified. The Codespace had already reported `Available` before bootstrap exited; the manual smoke runner was not run.
+
+VS Code also displayed a “No Python found” prompt offering to download and run the Astral `uv` installer. The base image does not ship Python, and bootstrap is responsible for installing `python3`. The prompt is consistent with interpreter discovery before provisioning completes or after it fails; it does not establish that `uv` is required or that the prompt caused the APT failure.
