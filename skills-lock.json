@@ -21,6 +21,13 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
     },
+    "idea-refine": {
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "computedHash": "f93acea3b4a197e2fda976bc9b7aa1aafedfd819fe190c7b33e70eaf745820fb",
+      "skillPath": "skills/idea-refine/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
     "incremental-implementation": {
       "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
       "computedHash": "0d61dbaaa3a1222ea1cd7b497f65694c793b256b7f82d227b856cde25057ebfa",
