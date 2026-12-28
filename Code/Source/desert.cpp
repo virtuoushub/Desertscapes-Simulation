@@ -133,7 +133,7 @@ void DuneSediment::ExportObj(const std::string& url) const
 	for (int i = 0; i < vertices.size(); i++)
 		out << "v " << vertices.at(i).x << " " << vertices.at(i).y << " " << vertices.at(i).z << '\n';
 	for (int i = 0; i < normals.size(); i++)
-		out << "vn " << normals.at(i).x << " " << normals.at(i).z << " " << normals.at(i).y << '\n';
+		out << "vn " << normals.at(i).x << " " << normals.at(i).y << " " << normals.at(i).z << '\n';
 	for (int i = 0; i < indices.size(); i += 3)
 	{
 		out << "f " << indices.at(i) + 1 << "//" << indices.at(i) + 1

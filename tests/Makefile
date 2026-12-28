@@ -9,4 +9,8 @@ test:
 	$(CXX) -std=c++14 -fopenmp -I../Code/Include $(CPPFLAGS) $(CXXFLAGS) \
 		sediment-flow.cpp $(sources) $(LDFLAGS) $(LDLIBS) -o "$$out/sediment-flow"; \
 	"$$out/sediment-flow"; \
-	printf '%s\n' 'PASS: diagonal sediment-flow weighting'
+	printf '%s\n' 'PASS: diagonal sediment-flow weighting'; \
+	$(CXX) -std=c++14 -fopenmp -I../Code/Include $(CPPFLAGS) $(CXXFLAGS) \
+		obj-normals.cpp $(sources) $(LDFLAGS) $(LDLIBS) -o "$$out/obj-normals"; \
+	(cd "$$out" && ./obj-normals); \
+	printf '%s\n' 'PASS: OBJ normal axes and face winding'

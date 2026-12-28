@@ -44,3 +44,9 @@ A temporary C++14/OpenMP driver ran the same 300 transverse steps as [`main.cpp`
 **Recommendation:** keep OBJ experimental. It is useful for local inspection of square terrain, but fix the normal axes before recommending it to researchers or adding an opt-in export flag (`Desertscapes-Simulation-r23`). Track the square-grid constraint separately (`Desertscapes-Simulation-4vh`). There is no demonstrated need for a custom viewer or another format.
 
 Local evidence, if still present: `/tmp/desert-obj-spike.yQvaHU/` contains `probe.cpp`, `check_obj.py`, `transverse.obj`, `transverse.heights`, the JPEG, browser screenshots and test harness, and Blender import results. The probe, tools, and generated meshes are not part of the repository.
+
+## Normal-Axis Fix
+
+`Desertscapes-Simulation-r23` fixed OBJ normal serialization to use the same X/Y/Z order as positions, with Y up. The exporter still uses its existing slope weighting. `make -C tests` checks an asymmetrically sloped 3 × 3 grid for the expected unit normals and upward face winding; the test failed on the original serializer and passed after the fix.
+
+A fresh transverse export had all 65,536 normals match the Y-up finite-difference reference within `1e-5`, with none pointing downward. Every vertex still matched the source grid within OBJ text precision, and all 130,050 triangles wound upward and covered the grid. The same OBJ loaded in Online 3D Viewer 0.16.0 and imported in Blender 4.5.3 with Forward `-Z` and Up `Y`. Local rerun evidence is in `/tmp/desert-obj-normals.SZ1MMi/` if still present. This fix does not add rectangular-grid support (`Desertscapes-Simulation-4vh`), an export flag, or new default outputs.
