@@ -28,6 +28,13 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
     },
+    "test-driven-development": {
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "computedHash": "638503f5e035f15f4828a49a3fa4b1441f053e165392e76df547cb0ac8c24438",
+      "skillPath": "skills/test-driven-development/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
     "using-agent-skills": {
       "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
       "computedHash": "741fa4facdd7970231184d621f4c5eaa5c52dedc3cf53e87b25f9daf4873d2cc",
