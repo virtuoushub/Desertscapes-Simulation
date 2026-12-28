@@ -1,24 +1,38 @@
-# Plan: Repeatable transverse OBJ geometry verification
+# Implementation plan: Correct terrain transport before restoring parallelism
 
-Source: [OBJ mesh export spike](../docs/ideas/obj-mesh-export.md). Task tracking is in Beads; this file records the design and implementation order.
+Source: `Code/` review at `af125ad`. Beads is the task tracker; this document records implementation order, design decisions, and review gates.
 
 ## Goal and scope
 
-Extend `bash scripts/check-obj-viewers.sh` so one run checks the transverse OBJ against the exact heightfield that produced it, then reports browser and Blender compatibility separately. Do not change the exporter API, the simulator's default JPEG outputs, or support for square grids only. Do not add a standalone viewer or try to build a general-purpose OBJ parser.
+Address the unsafe shared-grid access, incorrect periodic wrapping, diagonal repose threshold, and lost grain at the saltation hop limit. Ship a correct serial baseline before deciding whether to restore parallel transport. Preserve the existing public entry point and output formats. Rectangular-grid support, broader sediment-model changes, and reproducing historical JPEGs byte for byte are out of scope.
 
 ## Design decisions
 
-- Capture sample counts, horizontal bounds, and `Height(i, j)` at float round-trip precision in the existing transverse probe. Capture the reference and export the OBJ after the same 300 simulation steps with no intervening changes. Never compare against a checked-in mesh, a JPEG, or a second simulation run.
-- Use a standalone standard-library Python checker for the OBJ records this exporter emits. Compare sample positions and elevations using explicit tolerances for OBJ text rounding. Require valid vertex and normal indices and full upward coverage of every cell by two nonoverlapping triangles. Compare unit Y-up normals to finite differences of the reference heights using the exporter's existing vertical weighting; do not change that weighting.
-- Run the checker in the existing Docker tool image and save the reference and geometry report in the evidence directory. After a successful export, keep the geometry, browser, and Blender results independent: a failing check must make the overall run fail, but should not suppress the other reports.
+- Contain the race at the simulation entry point, not in GNU Make flags, so all builds get the safeguard. Preserve the number of transport attempts and the existing maintenance cadence. Keep OpenMP available to test a future parallel implementation. The review found unsynchronized accesses by inspection; its five clean sanitizer runs do not establish safety.
+- Use the configured origin and extent for periodic wrapping. Keep the field's existing axis convention and square-grid assumptions; test both direct wrapping and its use by transport and shadow sampling.
+- Use the actual neighbor distance in both repose checks. Preserve normalized flow shares. Test at nonzero thresholds because the existing weighting test cannot detect this bug.
+- Proposed saltation policy: if no hop accepts deposition, place the lifted grain at the final reachable cell, exactly once, before final stabilization. Use a deterministic test that isolates saltation from secondary sediment movement; do not use a libc-specific seed as the regression contract.
 
-## Implementation order
+## Task index
 
-1. `Desertscapes-Simulation-d5d` — Same-run capture and standalone checker. Add focused tests with a small valid square fixture and cases that alter an elevation, break topology, or swap normal axes. Verify the tests and a fresh transverse capture locally before involving Docker.
-2. `Desertscapes-Simulation-stp` — Docker integration and usage documentation. Depends on `Desertscapes-Simulation-d5d`. Run the full command and verify that it preserves the reference and report in addition to the existing viewer evidence. Exercise a corrupted reference separately and verify that the checker rejects it.
+| Phase | Bead | Work |
+|---|---|---|
+| Correctness | `Desertscapes-Simulation-n3p` | Contain the race with serial terrain transport. Start here. |
+| Correctness | `Desertscapes-Simulation-5qj` | Correct wrapping at translated boundaries and across multiple periods. |
+| Correctness | `Desertscapes-Simulation-2kr` | Correct diagonal slope eligibility in sediment and bedrock. Independent of the simulation-loop edits. |
+| Correctness | `Desertscapes-Simulation-i2v` | Conserve lifted sand at the hop limit. Depends on the serial safeguard and wrapping fix. |
+| Baseline checkpoint | `Desertscapes-Simulation-znw` | Run the focused tests, fresh build, applicable C++ quality checks, and all four default scenarios. Record valid JPEG outputs and timing; review the corrected serial baseline before proceeding. |
+| Concurrency decision | `Desertscapes-Simulation-woh` | Compare update models against the serial baseline and agree on required semantics, verification, and a speedup target. |
+| Parallel release gate | `Desertscapes-Simulation-843` | Restore parallel transport only after design approval and verification; split implementation into focused beads once the design is known. Otherwise document why serial remains the default. |
 
-## Risks and verification
+The repose fix can run alongside the simulation work. The safeguard and wrapping both edit `Code/Source/desert-simulation.cpp`; land the safeguard first or coordinate those edits. Run the focused tests and build after every slice. For the baseline smoke run, use a temporary output directory and a timeout appropriate to four complete scenarios, not the review's 35-second smoke budget.
 
-The threaded simulation need not be byte-for-byte reproducible; the two artifacts must come from the same run. Tolerances must accommodate text rounding without hiding an intentionally wrong elevation. Counts alone can miss duplicated triangles or missing cells, so check coverage and winding. A successful viewer import does not establish geometry correctness.
+## Risks and open decisions
 
-At the final checkpoint, run the focused checker tests, `make -C tests`, `make -C G++`, applicable formatter/linter checks, and `bash scripts/check-obj-viewers.sh`. Review the evidence and confirm that the regular executable and default outputs were not modified.
+| Risk | Mitigation |
+|---|---|
+| Serial execution reduces throughput. | Measure the corrected baseline and keep it as the fallback; do not trade correctness for an unmeasured speedup. |
+| Rendered terrain changes after correctness fixes. | Verify targeted invariants and validate output files; do not use byte-identical JPEGs as an acceptance criterion. |
+| A sanitizer run passes without exercising concurrent updates. | Require a test that confirms multiple workers exercise overlapping terrain access, including abrasion and maintenance as applicable. Record sanitizer qualification and pair runtime evidence with a review of synchronization and transfer invariants. |
+
+Confirm the proposed final-cell fallback during plan review. Defer the parallel update strategy, acceptable changes in event ordering, and the throughput target to the concurrency decision. Implementation awaits plan approval.
