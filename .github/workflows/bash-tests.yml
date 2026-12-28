@@ -17,12 +17,13 @@ jobs:
       - name: Install prerequisites for the clean container
         run: |
           apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends bats ca-certificates curl git shellcheck
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends bats ca-certificates curl git shellcheck shfmt
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Check shell syntax and lint the devcontainer scripts
         run: |
           git ls-files -z -- '.devcontainer/*.sh' 'scripts/*.sh' | xargs -0 -n1 bash -n
           shellcheck .devcontainer/*.sh scripts/check-codespace.sh tests/bash/fixtures/*
+          shfmt -d .devcontainer/install-sshd.sh
       - name: Run offline Bats tests
         run: bats tests/bash
       - name: Provision and check the real Ubuntu toolchain
