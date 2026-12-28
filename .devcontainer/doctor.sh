@@ -3,7 +3,7 @@
 set -euo pipefail
 
 failed=0
-for tool in git gh make g++ shellcheck shfmt; do
+for tool in git gh make g++ shellcheck shfmt bear clang-format clang-tidy cppcheck python3; do
     if version=$("$tool" --version 2>/dev/null); then
         printf 'OK: %s\n' "${version%%$'\n'*}"
     else
@@ -11,6 +11,14 @@ for tool in git gh make g++ shellcheck shfmt; do
         failed=1
     fi
 done
+
+# The clang-format package supplies this helper without a --version option.
+if git-clang-format -h >/dev/null 2>&1; then
+    echo 'OK: git-clang-format'
+else
+    echo 'FAIL: git-clang-format is missing or cannot run.' >&2
+    failed=1
+fi
 
 # Check the compiler, OpenMP headers, linker and runtime independently of
 # the current checkout (which may contain work-in-progress source edits).

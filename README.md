@@ -28,7 +28,7 @@ Hence, the results as well as the timings may differ from the ones in the paper.
 
 ### Codespaces and Dev Containers
 
-On creation or rebuild, `.devcontainer/bootstrap.sh` configures GitHub CLI's official APT repository, installs or updates `build-essential`, `git`, and `gh`, and builds `G++/Out/Desertscape`. It needs network access and passwordless sudo. It does not upgrade unrelated packages or run the simulation.
+On creation or rebuild, `.devcontainer/bootstrap.sh` configures GitHub CLI's official APT repository, installs the build and quality tools (including clang-format, clang-tidy, Bear, and cppcheck), and builds `G++/Out/Desertscape`. It needs network access and passwordless sudo. It does not upgrade unrelated packages, run static analysis, or run the simulation.
 
 On each start, `.devcontainer/doctor.sh` checks the tools and compiles and runs a small C++14/OpenMP test offline. To repeat either step from the repository root:
 
@@ -48,11 +48,12 @@ If you can't compile or run the code, the four example heightmaps are available 
 
 ### C++ quality checks
 
-On Ubuntu 24.04 or in the Codespace, install the optional tools and run the check from the repository root:
+The Dev Container installs these tools on creation or rebuild. To refresh an existing Codespace without rebuilding it, run `bash .devcontainer/bootstrap.sh`. On Ubuntu 24.04 outside the Dev Container, install `bear clang-format clang-tidy cppcheck libomp-dev python3` with APT.
+
+From the repository root:
 
 ```bash
-sudo apt-get install bear clang-format clang-tidy cppcheck libomp-dev python3
-bash scripts/check-cpp.sh           # check tracked and staged C++ changes since HEAD
+bash scripts/check-cpp.sh          # check tracked and staged C++ changes since HEAD
 bash scripts/check-cpp.sh HEAD~1   # include the last commit in the formatting comparison
 ```
 

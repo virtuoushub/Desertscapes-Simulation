@@ -22,7 +22,8 @@ printf 'deb [arch=%s signed-by=%s] %s stable main\n' "$(dpkg --print-architectur
 
 "${root[@]}" apt-get -o APT::Update::Error-Mode=any update
 "${root[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends \
-    build-essential git gh shellcheck shfmt
+    build-essential git gh shellcheck shfmt \
+    bear clang-format clang-tidy cppcheck libomp-dev python3
 
 # Build as the workspace user; don't run the long simulation during setup.
 make -C G++
