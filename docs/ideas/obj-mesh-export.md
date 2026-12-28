@@ -50,3 +50,17 @@ Local evidence, if still present: `/tmp/desert-obj-spike.yQvaHU/` contains `prob
 `Desertscapes-Simulation-r23` fixed OBJ normal serialization to use the same X/Y/Z order as positions, with Y up. The exporter still uses its existing slope weighting. `make -C tests` checks an asymmetrically sloped 3 × 3 grid for the expected unit normals and upward face winding; the test failed on the original serializer and passed after the fix.
 
 A fresh transverse export had all 65,536 normals match the Y-up finite-difference reference within `1e-5`, with none pointing downward. Every vertex still matched the source grid within OBJ text precision, and all 130,050 triangles wound upward and covered the grid. The same OBJ loaded in Online 3D Viewer 0.16.0 and imported in Blender 4.5.3 with Forward `-Z` and Up `Y`. Local rerun evidence is in `/tmp/desert-obj-normals.SZ1MMi/` if still present. This fix does not add rectangular-grid support (`Desertscapes-Simulation-4vh`), an export flag, or new default outputs.
+
+## Repeat the Viewer Checks
+
+From a checkout with Docker and a running local Linux-container engine:
+
+```bash
+bash scripts/check-obj-viewers.sh
+```
+
+The first run builds a tool image and downloads dependencies; it can take several minutes. The image supplies the compiler, headless Chromium, Online 3D Viewer, and Blender. No host browser, GPU, Blender installation, or files from an earlier spike are needed. The export and both viewer checks run with networking disabled; the browser reads the OBJ from a loopback server inside the container.
+
+The command prints a new evidence directory. It contains `transverse.obj`, browser screenshots before and after orbit and zoom, `browser.log`, `blender.log`, build logs, and the Git revision and image ID. A successful run checks mesh counts in both viewers, browser camera movement, and Blender's world-space orientation, face winding, and custom-normal import. Inspect the screenshots for visual quality. This is a viewer compatibility check, not a comparison against the source heightfield; use `make -C tests` for the normal-axis regression.
+
+To format or lint changes to the check scripts, use `ruff check` and `ruff format` on `scripts/obj-verification/blender.py`, and `npx --yes @biomejs/biome@latest check --write scripts/obj-verification/browser.cjs`. Neither formatter is needed to run verification.
