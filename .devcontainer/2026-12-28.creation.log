@@ -1,0 +1,50 @@
+2026-12-28 15:01:41.380Z: Host information
+2026-12-28 15:01:41.380Z: ----------------
+2026-12-28 15:01:41.380Z: OS: Ubuntu 22.04.5 LTS (stable release)
+2026-12-28 15:01:41.380Z: Image details: https://github.com/github/codespaces-host-images/blob/main/README.md
+2026-12-28 15:01:41.380Z: ----------------
+
+=================================================================================
+2026-12-28 15:01:41.383Z: Configuration starting...
+2026-12-28 15:01:41.397Z: Cloning...
+2026-12-28 15:01:41.782Z: Using image: mcr.microsoft.com/devcontainers/universal
+
+=================================================================================
+2026-12-28 15:01:41.799Z: Creating container...
+
+=================================================================================
+2026-12-28 15:01:43.497Z: Running blocking commands...
+2026-12-28 15:01:43.536Z: $ devcontainer up --id-label Type=codespaces --workspace-folder /var/lib/docker/codespacemount/workspace/Desertscapes-Simulation --mount type=bind,source=/.codespaces/agent/mount/cache,target=/vscode --user-data-folder /var/lib/docker/codespacemount/.persistedshare --container-data-folder .vscode-remote/data/Machine --container-system-data-folder /var/vscode-remote --log-level trace --log-format json --update-remote-user-uid-default never --mount-workspace-git-root false --omit-config-remote-env-from-metadata --skip-non-blocking-commands --expect-existing-container --override-config /root/.codespaces/shared/merged_devcontainer.json --default-user-env-probe loginInteractiveShell --container-session-data-folder /workspaces/.codespaces/.persistedshare/devcontainers-cli/cache --secrets-file /root/.codespaces/shared/user-secrets-envs.json
+2026-12-28 15:01:43.726Z: @devcontainers/cli 0.83.3. Node.js v18.20.8. linux 6.8.0-1073-azure x64.
+2026-12-28 15:01:44.023Z: Outcome: success User: codespace WorkspaceFolder: /workspaces/Desertscapes-Simulation
+2026-12-28 15:01:44.031Z: devcontainer process exited with exit code 0
+
+=================================================================================
+2026-12-28 15:01:44.062Z: Configuring codespace...
+2026-12-28 15:01:44.075Z: Running oryx...
+
+=================================================================================
+2026-12-28 15:02:14.179Z: Running commands...
+2026-12-28 15:02:14.210Z: $ devcontainer up --id-label Type=codespaces --workspace-folder /var/lib/docker/codespacemount/workspace/Desertscapes-Simulation --expect-existing-container --skip-post-attach --mount type=bind,source=/.codespaces/agent/mount/cache,target=/vscode --container-data-folder .vscode-remote/data/Machine --container-system-data-folder /var/vscode-remote --log-level trace --log-format json --update-remote-user-uid-default never --mount-workspace-git-root false --override-config /root/.codespaces/shared/merged_devcontainer.json --default-user-env-probe loginInteractiveShell --container-session-data-folder /workspaces/.codespaces/.persistedshare/devcontainers-cli/cache --secrets-file /root/.codespaces/shared/user-secrets-envs.json
+2026-12-28 15:02:14.560Z: @devcontainers/cli 0.83.3. Node.js v18.20.8. linux 6.8.0-1073-azure x64.
+2026-12-28 15:02:15.742Z: Running the postCreateCommand from Feature 'ghcr.io/devcontainers/features/git-lfs:1'...
+
+2026-12-28 15:02:15.749Z: /usr/local/share/pull-git-lfs-artifacts.sh
+2026-12-28 15:02:15.909Z: Fetching git lfs artifacts...
+2026-12-28 15:02:20.295Z: Updated Git hooks.
+Git LFS initialized.
+2026-12-28 15:02:20.456Z: Running the postStartCommand from Feature 'ghcr.io/devcontainers/features/copilot-cli:1'...
+
+2026-12-28 15:02:20.462Z: [ -f /etc/devcontainer-copilot-cli/auto-update ] && copilot update || ********
+2026-12-28 15:02:49.684Z: Package extraction took 17120ms
+2026-12-28 15:02:52.029Z: Checking for updates...
+2026-12-28 15:02:52.410Z: Checking GitHub for the latest release...
+2026-12-28 15:02:52.630Z: Update available: v1.0.129 (current: 1.0.105).
+Downloading update package...
+2026-12-28 15:02:56.587Z: Download complete. Installing...
+2026-12-28 15:03:07.439Z: Copilot CLI version 1.0.129 downloaded, but the executable was not replaced: Error: EACCES: permission denied, mkdir '/usr/local/bin/.copilot-update-1798470184586'
+2026-12-28 15:03:07.594Z: Outcome: success User: codespace WorkspaceFolder: /workspaces/Desertscapes-Simulation
+2026-12-28 15:03:07.615Z: devcontainer process exited with exit code 0
+
+=================================================================================
+2026-12-28 15:03:07.650Z: Finished configuring codespace.

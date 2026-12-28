@@ -1,0 +1,87 @@
+👋 Welcome to Codespaces! You are on our default image. 
+   - It includes runtimes and tools for Python, Node.js, Docker, and more. See the full list here: https://aka.ms/ghcs-default-image
+   - Want to use a custom image instead? Learn more here: https://aka.ms/configure-codespace
+
+🔍 To explore VS Code to its fullest, search using the Command Palette (Cmd/Ctrl + Shift + P or F1).
+
+📝 Edit away, run your app as usual, and we'll automatically make it available for you to access.
+
+@virtuoushub ➜ /workspaces/Desertscapes-Simulation (main) $ pwd
+/workspaces/Desertscapes-Simulation
+@virtuoushub ➜ /workspaces/Desertscapes-Simulation (main) $ git checkout -b feat/github/codespaces/devcontainer
+Switched to a new branch 'feat/github/codespaces/devcontainer'
+@virtuoushub ➜ /workspaces/Desertscapes-Simulation (feat/github/codespaces/devcontainer) $ curl -fsSL https://pi.dev/install.sh | sh
+                
+                
+                
+  ██████        
+  ██  ██        
+  ████  ██      
+  ██    ██      
+                
+                
+
+  Pi Installer
+  There are many agent harnesses but this one is yours
+
+Installation:
+
+  Pi will install to /home/codespace/.local/bin/pi
+
+Choose an action:
+
+  y    Install Pi (default)
+  n    Do nothing
+
+Will install Pi.
+
+  ✓ install complete
+
+Pi was installed successfully.
+
+Update Pi later with: pi update
+
+Run it with: pi
+
+Start pi now? [Y/n] y
+
+
+ ▀▀█  v1.12.0                                                                                                                                                                                  
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more                                                                                                          
+ Press ctrl+o to show full startup help and loaded resources.                                                                                                                                  
+                                                                                                                                                                                               
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.                                                                                                         
+
+
+ fd not found. Downloading...                                                                                                                                                                  
+ ripgrep not found. Downloading...                                                                                                                                                             
+ fd installed to /home/codespace/.pi/agent/bin/fd                                                                                                                                              
+ ripgrep installed to /home/codespace/.pi/agent/bin/rg                                                                                                                                         
+
+ Warning: No models available. Use /login to log into a provider via OAuth or API key. See:                                                                                                    
+   /home/codespace/.pi/agent/install/releases/1.12.0/node_modules/@earendil-works/pi-coding-agent/docs/providers.md                                                                            
+   /home/codespace/.pi/agent/install/releases/1.12.0/node_modules/@earendil-works/pi-coding-agent/docs/models.md                                                                               
+
+ TUI mode: regular                                                                                                                                                                             
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ $ code foo.md                                                                                                                                                                                 
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ TUI mode: regular                                                                                                                                                                             
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                                                                                                               
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/workspaces/Desertscapes-Simulation (feat/github/codespaces/devcontainer)
+$0.000 (sub) 0.0%/272k (auto)                                                                                                                                                 gpt-6.2-sol • low
+
+
+
+
+
+
+
+
+
+
