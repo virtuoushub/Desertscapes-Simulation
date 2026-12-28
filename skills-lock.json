@@ -27,6 +27,13 @@
       "skillPath": "skills/incremental-implementation/SKILL.md",
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
+    },
+    "using-agent-skills": {
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "computedHash": "741fa4facdd7970231184d621f4c5eaa5c52dedc3cf53e87b25f9daf4873d2cc",
+      "skillPath": "skills/using-agent-skills/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
     }
   },
   "version": 2
