@@ -20,10 +20,28 @@ printf 'deb [arch=%s signed-by=%s] %s stable main\n' "$(dpkg --print-architectur
 "${root[@]}" install -D -m 0644 "$tmp/keyring.gpg" "$keyring"
 "${root[@]}" install -D -m 0644 "$tmp/github-cli.list" /etc/apt/sources.list.d/github-cli.list
 
-"${root[@]}" apt-get -o APT::Update::Error-Mode=any update
+"${root[@]}" apt-get -o APT::Update::Error-Mode=any update || {
+    status=$?
+    echo 'APT update failed. Repair the failing source or disable it if unused, then retry bootstrap.' >&2
+    exit "$status"
+}
+
+packages=(build-essential git gh shellcheck bats bear clang-format clang-tidy cppcheck libomp-dev python3)
+if apt-cache show shfmt >/dev/null 2>&1; then
+    packages+=(shfmt)
+fi
 "${root[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove --no-install-recommends \
-    build-essential git gh shellcheck shfmt \
-    bear clang-format clang-tidy cppcheck libomp-dev python3
+    "${packages[@]}"
+
+# Focal does not package shfmt; the universal image already ships Go.
+export PATH="$HOME/.local/bin:$PATH"
+if ! command -v shfmt >/dev/null; then
+    if ! command -v go >/dev/null; then
+        echo 'shfmt is missing and Go is unavailable. Install shfmt or Go, then retry bootstrap.' >&2
+        exit 1
+    fi
+    GOBIN="$HOME/.local/bin" go install mvdan.cc/sh/v3/cmd/shfmt@v3.11.0
+fi
 
 # Build as the workspace user; don't run the long simulation during setup.
 make -C G++

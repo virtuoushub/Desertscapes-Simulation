@@ -28,9 +28,9 @@ Hence, the results as well as the timings may differ from the ones in the paper.
 
 ### Codespaces and Dev Containers
 
-On creation or rebuild, `.devcontainer/bootstrap.sh` configures GitHub CLI's official APT repository, installs the build and quality tools (including clang-format, clang-tidy, Bear, and cppcheck), and builds `G++/Out/Desertscape`. It needs network access and passwordless sudo. It does not upgrade unrelated packages, run static analysis, or run the simulation.
+The lifecycle hooks in `.devcontainer/devcontainer.json` are currently disabled. Run the scripts below manually before re-enabling them. Bootstrap configures GitHub CLI's official APT repository, installs the build and quality tools (including Bats), and builds `G++/Out/Desertscape`. It needs network access and passwordless sudo. If APT does not provide `shfmt`, bootstrap uses the image's Go toolchain to install a pinned version in `$HOME/.local/bin`.
 
-On each start, `.devcontainer/doctor.sh` checks the tools and compiles and runs a small C++14/OpenMP test offline. To repeat either step from the repository root:
+An APT source that fails signature verification (such as an inherited Yarn source with a missing key) stops bootstrap before package installation. Repair that source using its publisher's instructions or disable it if unused; do not bypass verification. Doctor checks the tools and compiles and runs a small C++14/OpenMP test offline. From the repository root:
 
 ```bash
 bash .devcontainer/bootstrap.sh  # Set up tools and build
@@ -38,6 +38,9 @@ bash .devcontainer/doctor.sh     # Check the environment without installing anyt
 ```
 
 ### Testing
+
+Run the devcontainer Bash tests with `bats tests/bash` (install `bats` through APT if needed). The suite uses controlled command fixtures for unit, regression, and bootstrap/doctor integration tests, including Focal's missing `shfmt` package and the Yarn signing-key error. A fixed-seed fuzz test exercises checkout and temporary paths containing spaces and shell metacharacters. The suite does not need sudo or network access. [GitHub Actions](.github/workflows/bash-tests.yml) also runs bootstrap and doctor against a clean Ubuntu 24.04 container; this does not replace checking a fresh Codespace on its configured image.
+
 Running the program will output 4 .jpg files (heightmaps/elevation maps) in the current directory. Tests have been made on:
 * Visual Studio 2017: double click on the solution in ./VS2017/ and Ctrl + F5 to run
 * Visual Studio 2019: double click on the solution in ./VS2019/ and Ctrl + F5 to run
@@ -48,7 +51,7 @@ If you can't compile or run the code, the four example heightmaps are available 
 
 ### C++ quality checks
 
-The Dev Container installs these tools on creation or rebuild. To refresh an existing Codespace without rebuilding it, run `bash .devcontainer/bootstrap.sh`. On Ubuntu 24.04 outside the Dev Container, install `bear clang-format clang-tidy cppcheck libomp-dev python3` with APT.
+To install or refresh these tools in an existing Codespace without rebuilding it, run `bash .devcontainer/bootstrap.sh`. On Ubuntu 24.04 outside the Dev Container, install `bear clang-format clang-tidy cppcheck libomp-dev python3` with APT.
 
 From the repository root:
 

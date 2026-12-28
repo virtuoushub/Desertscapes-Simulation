@@ -2,8 +2,9 @@
 # Offline startup check. No sudo, package changes, or GitHub login required.
 set -euo pipefail
 
+export PATH="$HOME/.local/bin:$PATH"
 failed=0
-for tool in git gh make g++ shellcheck shfmt bear clang-format clang-tidy cppcheck python3; do
+for tool in git gh make g++ shellcheck shfmt bats bear clang-format clang-tidy cppcheck python3; do
     if version=$("$tool" --version 2>/dev/null); then
         printf 'OK: %s\n' "${version%%$'\n'*}"
     else

@@ -1,0 +1,31 @@
+name: Bash tests
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  bash-tests:
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install prerequisites for the clean container
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends bats ca-certificates curl git shellcheck
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Check shell syntax and lint the devcontainer scripts
+        run: |
+          git ls-files -z -- '.devcontainer/*.sh' 'scripts/*.sh' | xargs -0 -n1 bash -n
+          shellcheck .devcontainer/*.sh tests/bash/fixtures/devcontainer-command
+      - name: Run offline Bats tests
+        run: bats tests/bash
+      - name: Provision and check the real Ubuntu toolchain
+        run: |
+          bash .devcontainer/bootstrap.sh
+          bash .devcontainer/doctor.sh

@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+name=${0##*/}
+printf '%s %s\n' "$name" "$*" >> "$COMMAND_LOG"
+case $name in
+    sudo)
+        [[ $1 == -n ]]
+        shift
+        exec "$@"
+        ;;
+    curl)
+        [[ ${*: -2:1} == -o ]]
+        : > "${@: -1}"
+        if [[ ${KEY_EMPTY:-0} == 0 ]]; then printf 'fixture key\n' > "${@: -1}"; fi
+        ;;
+    dpkg) printf 'amd64\n' ;;
+    install)
+        dest=${*: -1}
+        [[ $dest == /etc/apt/* ]]
+        cp -- "${*: -2:1}" "$SANDBOX/${dest##*/}"
+        ;;
+    apt-cache)
+        [[ $* == 'show shfmt' ]]
+        [[ ${APT_SHFMT:-1} == 1 ]] || exit 100
+        printf 'Package: shfmt\n'
+        ;;
+    apt-get)
+        if [[ ${*: -1} == update ]]; then
+            if [[ ${APT_UPDATE_FAIL:-0} == 1 ]]; then
+                echo 'Yarn InRelease: NO_PUBKEY 62D54FD4003F6525' >&2
+                exit 100
+            fi
+        else
+            [[ $1 == install ]]
+            if [[ " $* " == *' shfmt '* ]]; then
+                if [[ ${APT_SHFMT:-1} == 0 ]]; then
+                    echo 'E: Unable to locate package shfmt' >&2
+                    exit 100
+                fi
+                cp -- "$SANDBOX/bin/git" "$SANDBOX/bin/shfmt"
+            fi
+        fi
+        ;;
+    go)
+        [[ $* == 'install mvdan.cc/sh/v3/cmd/shfmt@v3.11.0' ]]
+        mkdir -p -- "$GOBIN"
+        cp -- "$SANDBOX/bin/git" "$GOBIN/shfmt"
+        ;;
+    make)
+        if [[ $* == '-C G++' ]]; then
+            [[ $PWD == "$CHECKOUT" && -d G++ ]]
+            touch -- "$SANDBOX/built"
+        else
+            [[ $* == --version ]]
+            echo 'fixture make'
+        fi
+        ;;
+    g++)
+        if [[ $* == --version ]]; then
+            echo 'fixture g++'
+        else
+            [[ $* == *' -fopenmp '* && ${*: -3:1} == -o ]]
+            grep -q 'omp_get_max_threads' >/dev/null
+            printf '#!/bin/bash\nexit %s\n' "${OPENMP_EXIT:-0}" > "${*: -2:1}"
+            chmod +x -- "${*: -2:1}"
+        fi
+        ;;
+    git-clang-format) [[ $* == -h ]] ;;
+    *)
+        [[ $* == --version && $name != "${MISSING_TOOL:-}" ]]
+        printf 'fixture %s\nextra version line\n' "$name"
+        ;;
+esac

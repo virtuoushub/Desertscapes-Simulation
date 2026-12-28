@@ -1,0 +1,102 @@
+#!/usr/bin/env bats
+
+setup() {
+    ORIGINAL_PATH=$PATH
+    source_dir="$BATS_TEST_DIRNAME/../../.devcontainer"
+    SANDBOX=$(mktemp -d)
+    export SANDBOX
+    export CHECKOUT="$SANDBOX/checkout"
+    export COMMAND_LOG="$SANDBOX/commands"
+    export HOME="$SANDBOX/home"
+    export TMPDIR="$SANDBOX/tmp"
+    mkdir -p "$SANDBOX/bin" "$CHECKOUT/.devcontainer" "$CHECKOUT/G++" "$HOME" "$TMPDIR"
+    cp "$source_dir/"{bootstrap,doctor}.sh "$CHECKOUT/.devcontainer/"
+    for command in sudo curl dpkg install apt-cache apt-get go make git gh g++ \
+        shellcheck bats bear clang-format clang-tidy cppcheck python3 git-clang-format; do
+        cp "$BATS_TEST_DIRNAME/fixtures/devcontainer-command" "$SANDBOX/bin/$command"
+        chmod +x "$SANDBOX/bin/$command"
+    done
+    for command in bash chmod cp dirname env grep ln ls mkdir mktemp mv rm touch; do
+        ln -s "/usr/bin/$command" "$SANDBOX/bin/$command"
+    done
+    export PATH="$SANDBOX/bin"
+    cd "$SANDBOX"
+}
+
+teardown() {
+    export PATH="$ORIGINAL_PATH"
+    rm -rf -- "$SANDBOX"
+}
+
+@test "unit: doctor names a missing tool and still runs the OpenMP probe" {
+    ln -s "$SANDBOX/bin/git" "$SANDBOX/bin/shfmt"
+    run env MISSING_TOOL=clang-tidy bash "$CHECKOUT/.devcontainer/doctor.sh"
+    [ "$status" -eq 1 ]
+    [[ $output == *'FAIL: clang-tidy is missing or cannot run.'* ]]
+    [[ $output == *'OK: 64-bit C++14 and OpenMP compile, link and run.'* ]]
+    [[ $output != *'extra version line'* ]]
+}
+
+@test "unit: doctor rejects a probe that compiles but fails at runtime" {
+    ln -s "$SANDBOX/bin/git" "$SANDBOX/bin/shfmt"
+    run env OPENMP_EXIT=7 bash "$CHECKOUT/.devcontainer/doctor.sh"
+    [ "$status" -eq 1 ]
+    [[ $output == *'FAIL: C++14/OpenMP toolchain check failed.'* ]]
+}
+
+@test "regression: empty key download never reaches APT or writes a source" {
+    run env KEY_EMPTY=1 bash "$CHECKOUT/.devcontainer/bootstrap.sh"
+    [ "$status" -eq 1 ]
+    [ ! -e "$SANDBOX/github-cli.list" ]
+    if grep -q '^apt-get ' "$COMMAND_LOG"; then return 1; fi
+    [ -z "$(ls -A "$TMPDIR")" ]
+}
+
+@test "regression: inherited Yarn signature failure stops bootstrap before install or build" {
+    run env APT_UPDATE_FAIL=1 bash "$CHECKOUT/.devcontainer/bootstrap.sh"
+    [ "$status" -eq 100 ]
+    [[ $output == *'NO_PUBKEY 62D54FD4003F6525'* ]]
+    [[ $output == *'APT update failed'* ]]
+    if grep -q '^apt-get install ' "$COMMAND_LOG"; then return 1; fi
+    [ ! -e "$SANDBOX/built" ]
+}
+
+@test "integration: Focal without apt shfmt provisions Bats, builds, and passes doctor" {
+    run env APT_SHFMT=0 bash "$CHECKOUT/.devcontainer/bootstrap.sh"
+    [ "$status" -eq 0 ]
+    [ -x "$HOME/.local/bin/shfmt" ]
+    [ -e "$SANDBOX/built" ]
+    grep -Eq '^apt-get install .* bats ' "$COMMAND_LOG"
+    grep -Fxq 'deb [arch=amd64 signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main' "$SANDBOX/github-cli.list"
+    run bash "$CHECKOUT/.devcontainer/doctor.sh"
+    [ "$status" -eq 0 ]
+    [[ $output == *'OK: fixture shfmt'* ]]
+}
+
+@test "integration: an available distro shfmt requires no Go install" {
+    run bash "$CHECKOUT/.devcontainer/bootstrap.sh"
+    [ "$status" -eq 0 ]
+    grep -Eq '^apt-get install .* shfmt( |$)' "$COMMAND_LOG"
+    if grep -q '^go ' "$COMMAND_LOG"; then return 1; fi
+}
+
+@test "fuzz: seeded checkout and temporary paths survive bootstrap and doctor" {
+    local charset=$'aZ09 _-[]*?\t\n\'"\\$;()' suffix next i j pick
+    RANDOM=32428
+    for ((i = 0; i < 16; i++)); do
+        suffix=
+        for ((j = 0; j < 12; j++)); do
+            pick=$((RANDOM % ${#charset}))
+            suffix+=${charset:pick:1}
+        done
+        next="$SANDBOX/checkout-$i-$suffix"
+        mv -f -- "$CHECKOUT" "$next"
+        export CHECKOUT="$next" TMPDIR="$next/tmp-$suffix"
+        mkdir -p -- "$TMPDIR"
+        run bash "$CHECKOUT/.devcontainer/bootstrap.sh"
+        [ "$status" -eq 0 ] || { printf 'bootstrap path=%q: %s\n' "$CHECKOUT" "$output"; return 1; }
+        run bash "$CHECKOUT/.devcontainer/doctor.sh"
+        [ "$status" -eq 0 ] || { printf 'doctor path=%q: %s\n' "$CHECKOUT" "$output"; return 1; }
+        [ -z "$(ls -A "$TMPDIR")" ]
+    done
+}
