@@ -26,7 +26,7 @@ ifeq ($(config),release64)
   DEFINES   += 
   INCLUDES  += -I. -I../Code/Include -I/usr/include
   CPPFLAGS  += -MMD -MP $(DEFINES) $(INCLUDES)
-  CFLAGS    += $(CPPFLAGS) $(ARCH) -O3 -m64 -mtune=native -march=native -std=c++14 -w -flto -g
+  CFLAGS    += $(CPPFLAGS) $(ARCH) -O3 -m64 -mtune=native -march=native -std=c++14 -w -flto -g -fopenmp
   CXXFLAGS  += $(CFLAGS) 
   LDFLAGS   += -s -m64 -L/usr/lib64 -fopenmp -flto -g
   LIBS      += 
@@ -118,5 +118,8 @@ $(OBJDIR)/desert.o: ../Code/Source/desert.cpp
 $(OBJDIR)/main.o: ../Code/Source/main.cpp
 	@echo $(notdir $<)
 	$(SILENT) $(CXX) $(CXXFLAGS) -o "$@" -c "$<"
+
+# Recompile existing objects when the project compile flags change.
+$(OBJECTS): Desertscape.make
 
 -include $(OBJECTS:%.o=%.d)

@@ -272,8 +272,7 @@ Then build and run using `Ctrl + F5`.
 
 - The Linux build targets C++14.
 - Image writing is bundled through `stb_image_write.h`.
-- The simulation contains OpenMP parallelization directives.
-- The GNU Make configuration currently supplies `-fopenmp` at link time but not compilation time, so its OpenMP directives will not be enabled by the default GCC compilation rules.
+- The GNU Make build passes `-fopenmp` at compile and link time, enabling the simulation's OpenMP regions. The main simulation step requests eight threads; the OpenMP runtime can limit the team size with `OMP_THREAD_LIMIT`.
 - There is no automated simulation test suite. The checked-in images in [Results/](../Results/) serve as visual references.
 
 ## 6. Recommended reading path
