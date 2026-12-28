@@ -3,7 +3,7 @@
 set -euo pipefail
 
 failed=0
-for tool in git gh make g++; do
+for tool in git gh make g++ shellcheck shfmt; do
     if version=$("$tool" --version 2>/dev/null); then
         printf 'OK: %s\n' "${version%%$'\n'*}"
     else
