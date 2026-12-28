@@ -1,5 +1,7 @@
 # Desertscapes Simulation — Repository overview
 
+[Documentation and contents](../README.md#documentation-and-contents) · [Build and run](#5-how-to-build-and-run) · [Reading path](#6-recommended-reading-path)
+
 ## 1. What this repository does
 
 This is a **C++ research implementation of wind-driven desert terrain simulation**, based on the 2019 Computer Graphics Forum paper *Desertscapes Simulation* by Paris et al.
@@ -12,10 +14,10 @@ It includes four example scenarios:
 
 | Scenario | Formation mechanism | Simulation steps | Example output |
 |---|---|---:|---|
-| Transverse dunes | Medium-to-high sand supply and directional wind | 300 | [transverse.jpg](Results/transverse.jpg) |
-| Barchan dunes | Low sand supply and stronger wind | 300 | [barchan.jpg](Results/barchan.jpg) |
-| Yardangs | Wind-driven bedrock abrasion | 600 | [yardangs.jpg](Results/yardangs.jpg) |
-| Nabkha | Sand accumulation influenced by vegetation | 300 | [nabkha.jpg](Results/nabkha.jpg) |
+| Transverse dunes | Medium-to-high sand supply and directional wind | 300 | [transverse.jpg](../Results/transverse.jpg) |
+| Barchan dunes | Low sand supply and stronger wind | 300 | [barchan.jpg](../Results/barchan.jpg) |
+| Yardangs | Wind-driven bedrock abrasion | 600 | [yardangs.jpg](../Results/yardangs.jpg) |
+| Nabkha | Sand accumulation influenced by vegetation | 300 | [nabkha.jpg](../Results/nabkha.jpg) |
 
 The repository is a simplified, independently rewritten implementation of the research, not the original code used to produce the paper's figures. Interactive tools, complex wind scenarios, and wind roses are not included.
 
@@ -52,6 +54,7 @@ Desertscapes-Simulation/
 ├── VS2019/
 ├── VS2022/
 │
+├── docs/                         Repository overview and build notes
 ├── Results/                      Four pre-generated heightmaps
 └── .devcontainer/                Development environment files
 ```
@@ -60,7 +63,7 @@ Desertscapes-Simulation/
 
 ## 3. Architecture and data model
 
-The simulation centers on a single class, **`DuneSediment`**, declared in [Code/Include/desert.h](Code/Include/desert.h).
+The simulation centers on a single class, **`DuneSediment`**, declared in [Code/Include/desert.h](../Code/Include/desert.h).
 
 Its implementation is split across three `.cpp` files according to responsibility.
 
@@ -101,7 +104,7 @@ The resulting surface elevation is simply:
 height = bedrock + sediments;
 ```
 
-This is implemented in [`DuneSediment::Height()`](Code/Include/desert.h#L81).
+This is implemented in [`DuneSediment::Height()`](../Code/Include/desert.h#L83).
 
 The model also stores wind direction and strength, cell size, sediment transport quantities, and slope thresholds.
 
@@ -111,7 +114,7 @@ This layered representation is the most important concept to understand before r
 
 ### Application entry point — `main()`
 
-**[Code/Source/main.cpp:18](Code/Source/main.cpp#L18)**
+**[Code/Source/main.cpp:18](../Code/Source/main.cpp#L18)**
 
 This is the best place to start. The entire application is only 57 lines long.
 
@@ -149,7 +152,7 @@ There is no command-line argument parser or external configuration file. The sce
 
 ### Simulation iteration — `SimulationStepMultiThreadAtomic()`
 
-**[Code/Source/desert-simulation.cpp:20](Code/Source/desert-simulation.cpp#L20)**
+**[Code/Source/desert-simulation.cpp:20](../Code/Source/desert-simulation.cpp#L20)**
 
 This is the high-level simulation loop.
 
@@ -163,7 +166,7 @@ At the default resolution, one iteration represents 65,536 attempted transport e
 
 ### Core algorithm — `SimulationStepWorldSpace()`
 
-**[Code/Source/desert-simulation.cpp:59](Code/Source/desert-simulation.cpp#L59)**
+**[Code/Source/desert-simulation.cpp:59](../Code/Source/desert-simulation.cpp#L59)**
 
 This is arguably **the most important function in the repository**. It implements an individual sand transport event.
 
@@ -210,7 +213,7 @@ The function combines several physical processes:
 
 ### Terrain stabilization
 
-**[Code/Source/desert-flow.cpp](Code/Source/desert-flow.cpp)**
+**[Code/Source/desert-flow.cpp](../Code/Source/desert-flow.cpp)**
 
 This file models gravity-driven movement of material when slopes become too steep.
 
@@ -228,13 +231,13 @@ The default slope thresholds correspond approximately to 33° for sand and 68° 
 
 ### Initialization and export
 
-**[Code/Source/desert.cpp](Code/Source/desert.cpp)**
+**[Code/Source/desert.cpp](../Code/Source/desert.cpp)**
 
 This file handles the lifecycle of the terrain model:
 
-- [`DuneSediment::DuneSediment()`](Code/Source/desert.cpp#L36) — creates the terrain and populates it with randomized sediment and noise-based vegetation.
-- [`ExportObj()`](Code/Source/desert.cpp#L84) — exports a triangulated 3D mesh.
-- [`ExportJPG()`](Code/Source/desert.cpp#L150) — exports a grayscale heightmap.
+- [`DuneSediment::DuneSediment()`](../Code/Source/desert.cpp#L37) — creates the terrain and populates it with randomized sediment and noise-based vegetation.
+- [`ExportObj()`](../Code/Source/desert.cpp#L85) — exports a triangulated 3D mesh.
+- [`ExportJPG()`](../Code/Source/desert.cpp#L151) — exports a grayscale heightmap.
 
 An interesting capability not exercised by `main.cpp` is OBJ export. You could generate a mesh by adding:
 
@@ -246,31 +249,20 @@ dune.ExportObj("transverse.obj");
 
 ### Linux / GitHub Codespaces
 
-The documented build procedure is:
+From the repository root, build and run with GNU Make and G++:
 
 ```bash
-cd G++
-make
-./Out/Desertscape
+make -C G++
+./G++/Out/Desertscape
 ```
 
-However, I tested the build in an isolated temporary directory and found that **the default build fails with GCC 13.3** because `desert.cpp` uses `uint8_t` without explicitly including `<cstdint>`.
-
-I verified that the following workaround compiles and links successfully without modifying the source:
-
-```bash
-cd G++
-make CXX='g++ -include cstdint'
-./Out/Desertscape
-```
-
-The JPEG files will be written to the process's current working directory.
+The [dev container](../README.md#codespaces-and-dev-containers) builds the executable on creation, so you can skip the first command there. The program writes four JPEG heightmaps to the current working directory.
 
 ### Windows
 
 Open one of the Visual Studio solutions, for example:
 
-[VS2022/Desertscapes-CGF2019.sln](VS2022/Desertscapes-CGF2019.sln)
+[VS2022/Desertscapes-CGF2019.sln](../VS2022/Desertscapes-CGF2019.sln)
 
 Then build and run using `Ctrl + F5`.
 
@@ -280,10 +272,7 @@ Then build and run using `Ctrl + F5`.
 - Image writing is bundled through `stb_image_write.h`.
 - The simulation contains OpenMP parallelization directives.
 - The GNU Make configuration currently supplies `-fopenmp` at link time but not compilation time, so its OpenMP directives will not be enabled by the default GCC compilation rules.
-- There is no automated test suite. The checked-in images in `Results/` serve as visual reference outputs.
-- The README says three JPEG files are generated, but the actual implementation generates four.
-
-I verified compilation with the workaround, but did not run the full simulation. No repository files were modified.
+- There is no automated simulation test suite. The checked-in images in [Results/](../Results/) serve as visual references.
 
 ## 6. Recommended reading path
 
@@ -291,15 +280,15 @@ For a first pass, I would read the following files in this order:
 
 | Order | File | What to focus on | Estimated time |
 |---:|---|---|---:|
-| 1 | [README.md](README.md) | Research motivation and scope | 2 min |
-| 2 | [main.cpp](Code/Source/main.cpp) | How the four scenarios are configured and executed | 3 min |
-| 3 | [desert.h](Code/Include/desert.h) | Simulation state, parameters, and public API | 5 min |
-| 4 | [desert.cpp](Code/Source/desert.cpp#L36) | Terrain initialization and representation | 5 min |
-| 5 | [desert-simulation.cpp](Code/Source/desert-simulation.cpp#L59) | The central wind-driven transport algorithm | 15 min |
-| 6 | [desert-flow.cpp](Code/Source/desert-flow.cpp#L83) | How unstable terrain is corrected | 10 min |
-| 7 | [basics.h](Code/Include/basics.h#L183) | Grid storage, interpolation, gradients, and coordinates | As needed |
+| 1 | [README.md](../README.md) | Research motivation and scope | 2 min |
+| 2 | [main.cpp](../Code/Source/main.cpp) | How the four scenarios are configured and executed | 3 min |
+| 3 | [desert.h](../Code/Include/desert.h) | Simulation state, parameters, and public API | 5 min |
+| 4 | [desert.cpp](../Code/Source/desert.cpp#L37) | Terrain initialization and representation | 5 min |
+| 5 | [desert-simulation.cpp](../Code/Source/desert-simulation.cpp#L59) | The central wind-driven transport algorithm | 15 min |
+| 6 | [desert-flow.cpp](../Code/Source/desert-flow.cpp#L83) | How unstable terrain is corrected | 10 min |
+| 7 | [basics.h](../Code/Include/basics.h#L183) | Grid storage, interpolation, gradients, and coordinates | As needed |
 
-Read [vec.h](Code/Include/vec.h) and [noise.h](Code/Include/noise.h) selectively when you encounter an unfamiliar mathematical operation. There is little reason to read `stb_image_write.h` unless you are changing the image exporter.
+Read [vec.h](../Code/Include/vec.h) and [noise.h](../Code/Include/noise.h) selectively when you encounter an unfamiliar mathematical operation. There is little reason to read `stb_image_write.h` unless you are changing the image exporter.
 
 ## 7. Where to make changes
 
@@ -318,6 +307,6 @@ If your goal is to experiment with or extend the simulator, these are the most u
 | Change erosion behavior | `PerformAbrasionOnCell()` |
 | Change avalanche behavior | `Code/Source/desert-flow.cpp` |
 | Add a new export format | `Code/Source/desert.cpp` |
-| Fix Linux build and OpenMP settings | `G++/Desertscape.make` and `G++/premake4.lua` |
+| Change Linux build and OpenMP settings | `G++/Desertscape.make` and `G++/premake4.lua` |
 
 **In short:** this is a compact, approachable research simulator rather than a large application framework. Start with `main.cpp`, understand the three terrain layers in `desert.h`, and then spend most of your time in `SimulationStepWorldSpace()`. Those three pieces explain the bulk of how the project works.

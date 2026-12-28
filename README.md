@@ -13,6 +13,12 @@ and presented at Pacific Graphics 2019. This is aimed at researchers, students o
 
 This implementation has been labelled by the GRSI (Graphics Replicability Stamp Initiative), see [here](http://www.replicabilitystamp.org/) for more details.
 
+### Documentation and contents
+
+- [Repository overview](docs/repository-overview.md) — [Architecture](docs/repository-overview.md#3-architecture-and-data-model) · [Entry points](docs/repository-overview.md#4-main-entry-points) · [Reading path](docs/repository-overview.md#6-recommended-reading-path) · [Where to make changes](docs/repository-overview.md#7-where-to-make-changes)
+- [Build and run](docs/repository-overview.md#5-how-to-build-and-run) — [Codespaces and Dev Containers](#codespaces-and-dev-containers) · [Testing](#testing) · [Example heightmaps](Results/)
+- [Important notes](#important-notes) · [Citation](#citation) · [Missing features](#missing)
+
 ### Important notes
 * This code is **not** the one which produced the scenes seen in the paper. Everything has been *recoded* on my side to make sure it is free to use. The original code from the paper is dependent on internal libraries of my team.
 Hence, the results as well as the timings may differ from the ones in the paper.
@@ -36,7 +42,7 @@ Running the program will output 4 .jpg files (heightmaps/elevation maps) in the 
 * Visual Studio 2022: double click on the solution in ./VS2022/ and Ctrl + F5 to run
 * Ubuntu 16.04: cd ./G++/ && make && ./Out/Desertscape
 
-In you can't compile or run the code, the resulting jpg files are available in the Results/ folder in the repo.
+If you can't compile or run the code, the four example heightmaps are available in [Results/](Results/).
 
 ### Citation
 If you use this code in any way, please credit the original article:
