@@ -18,6 +18,7 @@ This implementation has been labelled by the GRSI (Graphics Replicability Stamp 
 - [Repository overview](docs/repository-overview.md) — [Architecture](docs/repository-overview.md#3-architecture-and-data-model) · [Entry points](docs/repository-overview.md#4-main-entry-points) · [Reading path](docs/repository-overview.md#6-recommended-reading-path) · [Where to make changes](docs/repository-overview.md#7-where-to-make-changes)
 - [Build and run](docs/repository-overview.md#5-how-to-build-and-run) — [Codespaces and Dev Containers](#codespaces-and-dev-containers) · [Testing](#testing) · [Example heightmaps](Results/)
 - [GCC 13 compatibility: why the JPEG exporter includes `<cstdint>`](docs/gcc-13-header-dependencies.md)
+- [ThreadSanitizer startup failure: incident analysis](docs/threadsanitizer-incident-analysis.md)
 - [Important notes](#important-notes) · [Citation](#citation) · [Missing features](#missing)
 
 ### Important notes
