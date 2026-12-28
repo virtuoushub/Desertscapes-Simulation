@@ -23,6 +23,19 @@ In all seven exit-`66` runs, the rejected range began at a 3,727,360-byte anonym
 
 This identifies the immediate incompatibility: `libtsan` lets the kernel choose the address for its own startup allocation, then rejects the resulting mapping when it falls outside its accepted layout. The investigation did not pin this to a specific kernel change or test a GCC runtime fix. ASLR remained enabled; no host security settings changed. Clang/Archer remains the verified way to run the project check in this Codespace. Evidence, if still present: `/tmp/desert-gcc-tsan-map.BPSffu/` (`statuses.txt`, `trace-1.log`, `trace-2.log`, `stack-1.log`, and `maps-2.log`).
 
+### Follow-up: the earlier segfault overwrote `libtsan` itself
+
+`Desertscapes-Simulation-ht2` reran the empty non-PIE probe with the same `libtsan` build under GDB 15.1. ASLR stayed enabled (`kernel.randomize_va_space=2`, GDB `set disable-randomization off`). The bounded sample stopped after capturing all three outcomes: three normal exits, 13 layout rejections (exit `66`), and one startup `SIGSEGV`. These are debugger-sample counts, not failure-rate estimates.
+
+GDB stopped before and after the allocator's fixed `mmap`. In the segfault run, the call succeeded and replaced the range `[0x720000000000, 0x730000002000)` with a `PROT_NONE` mapping. Before the call, that range contained `libtsan`'s executable mapping (`0x727fdff35000`–`0x727fe0006000`), including the syscall return PC (`0x727fdffcac39`). After the call, the executable mapping was gone. The process reported `SIGSEGV` at that PC (`SI_KERNEL`), before reaching `main` or emitting the layout diagnostic. In the passing run, `libtsan` was outside the reservation, remained executable, and startup reached `main` before exiting normally. The two earlier `strace` failures likewise show the reservation covering `libtsan`'s executable mapping immediately before `SIGSEGV`.
+
+| Outcome | Selected GDB frames (most recent first) |
+| --- | --- |
+| Pass (`gdb-6.log`) | At the reservation: `internal_mmap` → `MmapNamed` → `MmapFixedNoAccess` → `ReservedAddressRange::Init` → allocator initialization → `__tsan::Initialize` → `_dl_init`. Later: `main`, then normal exit. |
+| Segfault (`gdb-17.log`) | At `SIGSEGV`: `internal_mmap` (`sanitizer_linux.cpp:219`) → `MmapNamed` → `MmapFixedNoAccess` → `ReservedAddressRange::Init` → allocator initialization → `__tsan::Initialize` → `_dl_init`. |
+
+Both failures are GCC TSan address-layout incompatibilities, but the immediate mechanisms differ: exit `139` is an early fixed allocator reservation replacing an existing mapping, while exit `66` is a later validation check rejecting an interceptor allocation. No host settings changed and no runtime fix was tested. Clang/Archer remains the verified review path. Full backtraces, before/after maps, the GDB command file and run outcomes are in `/tmp/desert-gcc-tsan-startup.Pdv7SJ/` if still present (`gdb-1.log` is the exit-`66` comparison). The original failures are `trace-3.log` and `trace-6.log` in the preceding evidence directory.
+
 ## STAMP: how the review could lose control of the result
 
 The review goal is to make a defensible statement about concurrency behavior for a named revision and scenario. The loss is a false assurance decision or an inability to audit the result. The system-level hazard is **treating an unobserved or incomplete probe as a completed clean check**. There is no evidence that this happened in the incident; the fatal message was noticed.
