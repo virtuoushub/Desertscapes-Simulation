@@ -13,6 +13,13 @@
       "skillPath": "skills/debugging-and-error-recovery/SKILL.md",
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
+    },
+    "documentation-and-adrs": {
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "computedHash": "893023c3ae9f2092950fdf39344a43bfb245f86018af312c86b0db0d8878762d",
+      "skillPath": "skills/documentation-and-adrs/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
     }
   },
   "version": 2
