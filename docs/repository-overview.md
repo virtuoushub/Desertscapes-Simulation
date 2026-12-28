@@ -258,6 +258,8 @@ make -C G++
 
 The [dev container](../README.md#codespaces-and-dev-containers) builds the executable on creation, so you can skip the first command there. The program writes four JPEG heightmaps to the current working directory.
 
+GCC 13.3 builds the current source without extra flags. If an older checkout reports that `uint8_t` was not declared, see [GCC 13 and missing header dependencies](gcc-13-header-dependencies.md).
+
 ### Windows
 
 Open one of the Visual Studio solutions, for example:
