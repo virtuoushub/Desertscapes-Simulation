@@ -45,3 +45,11 @@ bats tests/bash
 ```
 
 Run doctor and Bats after bootstrap succeeds. Once all three pass in the fresh Codespace, re-enable the hooks and verify another create or rebuild with the hooks active. Keep raw creation logs local unless reviewed for sensitive details.
+
+## Ubuntu 26.04 LTS full rebuild
+
+`redesigned-parakeet-gr5ppg7w4qcp75q` reached `Available` at 23:11:47 UTC after a full rebuild on `feat/codespaces/ubuntu-26.04-lts`. In the browser terminal, `git log -1` confirmed revision `710d190` and `/etc/os-release` reported Ubuntu 26.04.1 LTS. The manual smoke run passed without a Yarn APT workaround: bootstrap completed, APT provided `shfmt` 3.12.0, Doctor passed its C++14/OpenMP compile, link, and run probe, and Bats reported 10 tests with zero failures. The startup hooks were still disabled. This verifies the full rebuild and manual provisioning, not a fresh creation with hooks enabled.
+
+The automated runner was blocked before provisioning by `gh codespace ssh`: the slimmer `devcontainers/base:resolute` image lacks `sshd`. SSH needs to be provisioned and verified separately if the remote runner is required. The browser-terminal checks do not depend on SSH.
+
+A separate terminal task installed `uv` 0.14.0 and `uvx` into `/home/vscode/.local/bin`, then used `uv python install` to install CPython 3.15.3. That task was not part of the smoke command. Doctor reported Python 3.14.4 from the environment it checked; the separate install does not show that Doctor or the repository switched to 3.15.
