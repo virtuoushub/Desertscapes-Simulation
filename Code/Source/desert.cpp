@@ -1,6 +1,7 @@
 #include "desert.h"
 #include "noise.h"
 
+#include <cstdint>
 #include <iostream>
 #include <fstream>
 
@@ -151,7 +152,7 @@ void DuneSediment::ExportJPG(const std::string& url) const
 {
 	float min = bedrock.Min() - sediments.Min();
 	float max = bedrock.Max() + sediments.Max();
-	uint8_t* pixels = new uint8_t[nx * ny * 3];
+	std::uint8_t* pixels = new std::uint8_t[nx * ny * 3];
 	int index = 0;
 	for (int j = 0; j < ny; j++)
 	{
