@@ -2,7 +2,7 @@
 
 [Documentation and contents](../README.md#documentation-and-contents)
 
-**Status:** Manual provisioning, the simulator build, and the toolchain check passed in the existing Codespace. The original creation failure is unexplained, and the startup hooks remain disabled pending a fresh Codespaces check.
+**Status:** Manual provisioning, the simulator build, and the toolchain check passed in the existing Codespace. A fresh Codespace opened with the hooks disabled, but bootstrap reproduced the Yarn signature failure. The original creation failure is unexplained, and the startup hooks remain disabled.
 
 ## What happened
 
@@ -21,9 +21,22 @@ Two shell errors were separate from the incident: attempting to run the text log
 - `0b95fe2` made bootstrap stop with guidance on APT update failures and use a pinned Go fallback when APT does not provide `shfmt`. It does not disable inherited sources or bypass signature verification. If Yarn is needed, repair its source using the publisher's instructions; otherwise it can be disabled in the affected container.
 - `bats tests/bash` covers the Yarn and Focal regressions, bootstrap and doctor with command fixtures, and seeded path fuzz cases. The [Bash CI workflow](../.github/workflows/bash-tests.yml) also exercises real provisioning in a clean Ubuntu 24.04 container. The equivalent Docker check passed locally, but Ubuntu 24.04 is not the configured Codespaces image (`mcr.microsoft.com/devcontainers/universal:2`).
 
+## Fresh Codespace follow-up
+
+`redesigned-parakeet-gr5ppg7w4qcp75q` on revision `1d7af41` was first observed `Provisioning` at 22:33:44 UTC and first observed `Available` at 22:41:26 UTC on December 28: **7m42s between observations**, not a measurement from creation request to readiness. Bootstrap exited `100` on the same Yarn key error; doctor exited `1` for missing tools but passed its OpenMP probe; Bats exited `127` because it had not been installed. Creation success is not provisioning success.
+
+From a machine with authenticated `gh` and SSH, create a Codespace on the pushed branch and pass its name to the smoke runner. Use the name shown by `gh codespace list` if you created it in the browser.
+
+```bash
+gh codespace create --repo virtuoushub/Desertscapes-Simulation --branch 'feat/github/codespaces/devcontainer@local' --status=false
+bash scripts/check-codespace.sh CODESPACE_NAME
+```
+
+The runner polls every 15 seconds and waits up to 600 seconds by default, based on the observed wait plus headroom. Override with `CODESPACE_POLL_SECONDS` and `CODESPACE_WAIT_SECONDS`. Once available, it runs bootstrap, doctor, and Bats over SSH, reports each exit status, and prints the remote log path. It does not alter inherited APT sources or re-enable hooks.
+
 ## Verify before re-enabling the hooks
 
-Create a fresh Codespace with the hooks still disabled. If creation fails at `Cloning...` again, preserve the creation log and seek the underlying clone error rather than attributing it to bootstrap. If the workspace opens, run these from the repository root:
+Run the smoke runner against a fresh Codespace with the hooks still disabled. If creation fails at `Cloning...` again, preserve the creation log and seek the underlying clone error rather than attributing it to bootstrap. For a manual run from the Codespace repository root:
 
 ```bash
 bash -o pipefail -c 'bash .devcontainer/bootstrap.sh 2>&1 | tee /tmp/desertscapes-bootstrap.log'

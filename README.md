@@ -37,6 +37,8 @@ bash .devcontainer/bootstrap.sh  # Set up tools and build
 bash .devcontainer/doctor.sh     # Check the environment without installing anything
 ```
 
+To smoke-test a newly created Codespace from an authenticated machine, run `bash scripts/check-codespace.sh CODESPACE_NAME`. See the [incident write-up](docs/codespaces-incident-analysis.md) for the provisioning baseline and recovery steps.
+
 ### Testing
 
 Run the devcontainer Bash tests with `bats tests/bash` (install `bats` through APT if needed). The suite uses controlled command fixtures for unit, regression, and bootstrap/doctor integration tests, including Focal's missing `shfmt` package and the Yarn signing-key error. A fixed-seed fuzz test exercises checkout and temporary paths containing spaces and shell metacharacters. The suite does not need sudo or network access. [GitHub Actions](.github/workflows/bash-tests.yml) also runs bootstrap and doctor against a clean Ubuntu 24.04 container; this does not replace checking a fresh Codespace on its configured image.

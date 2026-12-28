@@ -22,7 +22,7 @@ jobs:
       - name: Check shell syntax and lint the devcontainer scripts
         run: |
           git ls-files -z -- '.devcontainer/*.sh' 'scripts/*.sh' | xargs -0 -n1 bash -n
-          shellcheck .devcontainer/*.sh tests/bash/fixtures/devcontainer-command
+          shellcheck .devcontainer/*.sh scripts/check-codespace.sh tests/bash/fixtures/*
       - name: Run offline Bats tests
         run: bats tests/bash
       - name: Provision and check the real Ubuntu toolchain

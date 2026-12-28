@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 == api ]]; then
+    [[ $* == 'api user/codespaces/smoke-space --jq .state' ]]
+    if [[ -e $CALLS ]]; then
+        echo "${NEXT_STATE:-Available}"
+    else
+        echo "${FIRST_STATE:-Available}"
+    fi
+    echo api >> "$CALLS"
+else
+    [[ $* == 'codespace ssh -c smoke-space -- -o BatchMode=yes bash -s' ]]
+    echo ssh >> "$CALLS"
+    cat > "${CALLS%/*}/remote"
+    exit "${SSH_EXIT:-0}"
+fi
