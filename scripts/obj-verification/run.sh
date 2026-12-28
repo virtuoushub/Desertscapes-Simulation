@@ -13,8 +13,9 @@ g++ -std=c++14 -O2 -fopenmp -I"$code/Include" \
 timeout 300 "$scratch/transverse" 2>&1 | tee transverse.log
 test -s transverse.obj
 
-# Preserve both reports even when one of the import checks fails.
+# Preserve all reports even when one check fails.
 status=0
+timeout 90 python3 "$checks/geometry.py" transverse.heights transverse.obj 2>&1 | tee geometry.log || status=1
 timeout 90 node "$checks/browser.cjs" 2>&1 | tee browser.log || status=1
 timeout 90 blender --background --factory-startup --python-exit-code 1 \
     --python "$checks/blender.py" 2>&1 | tee blender.log || status=1

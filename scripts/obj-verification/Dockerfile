@@ -7,7 +7,7 @@ RUN apt-get update \
 WORKDIR /opt/obj-verification
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY browser.cjs blender.py transverse.cpp run.sh ./
+COPY browser.cjs blender.py geometry.py transverse.cpp run.sh ./
 
 WORKDIR /evidence
 ENTRYPOINT ["bash", "/opt/obj-verification/run.sh"]

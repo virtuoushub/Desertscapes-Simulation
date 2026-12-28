@@ -61,6 +61,12 @@ bash scripts/check-obj-viewers.sh
 
 The first run builds a tool image and downloads dependencies; it can take several minutes. The image supplies the compiler, headless Chromium, Online 3D Viewer, and Blender. No host browser, GPU, Blender installation, or files from an earlier spike are needed. The export and both viewer checks run with networking disabled; the browser reads the OBJ from a loopback server inside the container.
 
-The command prints a new evidence directory. It contains `transverse.obj`, browser screenshots before and after orbit and zoom, `browser.log`, `blender.log`, build logs, and the Git revision and image ID. A successful run checks mesh counts in both viewers, browser camera movement, and Blender's world-space orientation, face winding, and custom-normal import. Inspect the screenshots for visual quality. This is a viewer compatibility check, not a comparison against the source heightfield; use `make -C tests` for the normal-axis regression.
+The command prints a new evidence directory. It saves `transverse.obj`, `transverse.heights` (grid dimensions, horizontal bounds, and round-trip precision elevations from the same run), `geometry.log`, browser screenshots before and after orbit and zoom, `browser.log`, `blender.log`, build logs, and the Git revision and image ID. The geometry check compares positions and elevations within OBJ text precision, verifies that upward faces tile every cell, and checks the exported Y-up normals against finite differences of the recorded heights. The viewer checks separately verify mesh counts, browser camera movement, and Blender orientation and custom-normal import. Inspect the screenshots for visual quality. A geometry failure makes the command exit nonzero even if the viewers both succeed.
 
-To format or lint changes to the check scripts, use `ruff check` and `ruff format` on `scripts/obj-verification/blender.py`, and `npx --yes @biomejs/biome@latest check --write scripts/obj-verification/browser.cjs`. Neither formatter is needed to run verification.
+To recheck a saved OBJ and snapshot pair without Docker:
+
+```bash
+python3 scripts/obj-verification/geometry.py /path/to/transverse.heights /path/to/transverse.obj
+```
+
+Run the checker tests with `python3 -B -m unittest discover -s scripts/obj-verification -p test_geometry.py`; `make -C tests` still covers the C++ normal-axis regression. Use `ruff check` and `ruff format` for the Python scripts, and `npx --yes @biomejs/biome@latest check --write scripts/obj-verification/browser.cjs` for the JavaScript check. Neither formatter is needed to run verification.
