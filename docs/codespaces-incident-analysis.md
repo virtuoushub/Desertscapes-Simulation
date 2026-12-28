@@ -1,6 +1,6 @@
 # Codespaces creation and bootstrap failures — 2026-12-28
 
-[Documentation and contents](../README.md#documentation-and-contents)
+[Documentation and contents](../README.md#documentation-and-contents) · [ADR-001: Defer Yarn APT repair](decisions/0001-defer-yarn-apt-repair.md)
 
 **Status:** Manual provisioning, the simulator build, and the toolchain check passed in the existing Codespace. A fresh Codespace opened with the hooks disabled, but bootstrap reproduced the Yarn signature failure. The original creation failure is unexplained, and the startup hooks remain disabled.
 
