@@ -27,3 +27,20 @@ Generate one transverse OBJ and inspect it using both checks above. Record how t
 - No exporter fixes bundled into the experiment; record findings and track fixes separately.
 - No custom viewer, live reload, or simulation playback in the spike. If repeated exports make manual reopening a bottleneck, consider a local reload button that preserves the camera before automating it.
 - No new format or mandatory viewer dependency.
+
+## Spike Results
+
+A temporary C++14/OpenMP driver ran the same 300 transverse steps as [`main.cpp`](../../Code/Source/main.cpp), then wrote the JPEG, the OBJ, and a full-precision `Height(i, j)` dump from that single terrain state. It linked `desert.cpp`, `desert-flow.cpp`, and `desert-simulation.cpp` with `g++ -std=c++14 -O2 -fopenmp -ICode/Include`. The parser compared the OBJ to the dump, not the JPEG. Run the driver in a temporary working directory; the simulation's normal entry point does not need to change. Exact heights below describe this run, not a required byte-for-byte result of rerunning the threaded simulation.
+
+| Check | Finding |
+| --- | --- |
+| Transverse positions | All 65,536 vertices matched the 256 × 256 source grid within OBJ text precision. Both horizontal axes span 0–256; the elevation range was approximately 0.708–5.856, with a maximum absolute elevation error of 0.0000051. |
+| Transverse triangles | All 130,050 triangles wound upward, with two per grid cell and no unreferenced vertices. |
+| Transverse vertex normals | The exporter writes normal components in X/Z/Y order but positions in X/Y/Z order (Y-up). All 65,536 normals matched the swapped finite-difference reference within `1e-5`, using the exporter's vertical weight to isolate the axis change. Of those, 32,301 had a negative Y component despite the upward face winding. |
+| Non-square fixture | A test-only 3 × 4 subclass exposed unsupported grid assumptions: 10 distinct positions for 12 vertex records, no valid coverage in the last strip, plus two downward and one degenerate projected triangle. The public constructors create square grids; this does not show a problem with the transverse topology. |
+| Local browser | Online 3D Viewer 0.16.0, served on loopback, loaded all vertices and triangles in headless Chromium 141. Orbit and zoom worked; screenshots showed recognizable transverse ridges and an intact boundary, but the visual check did not validate the shading normals. |
+| Blender | Blender 4.5.3 imported the same OBJ in background mode with Forward `-Z` and Up `Y`. Counts matched, the elevation mapped to world Z, all face normals pointed up, and the mesh retained custom normals. No interactive Blender shading check was performed. |
+
+**Recommendation:** keep OBJ experimental. It is useful for local inspection of square terrain, but fix the normal axes before recommending it to researchers or adding an opt-in export flag (`Desertscapes-Simulation-r23`). Track the square-grid constraint separately (`Desertscapes-Simulation-4vh`). There is no demonstrated need for a custom viewer or another format.
+
+Local evidence, if still present: `/tmp/desert-obj-spike.yQvaHU/` contains `probe.cpp`, `check_obj.py`, `transverse.obj`, `transverse.heights`, the JPEG, browser screenshots and test harness, and Blender import results. The probe, tools, and generated meshes are not part of the repository.
