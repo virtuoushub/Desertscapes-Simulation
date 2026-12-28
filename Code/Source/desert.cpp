@@ -153,7 +153,7 @@ void DuneSediment::ExportJPG(const std::string& url) const
 {
 	float min = bedrock.Min() - sediments.Min();
 	float max = bedrock.Max() + sediments.Max();
-	std::uint8_t* pixels = new std::uint8_t[nx * ny * 3];
+	std::vector<std::uint8_t> pixels(nx * ny * 3);
 	int index = 0;
 	for (int j = 0; j < ny; j++)
 	{
@@ -166,5 +166,5 @@ void DuneSediment::ExportJPG(const std::string& url) const
 			pixels[index++] = hi;
 		}
 	}
-	stbi_write_jpg(url.c_str(), nx, ny, 3, pixels, 98);
+	stbi_write_jpg(url.c_str(), nx, ny, 3, pixels.data(), 98);
 }
