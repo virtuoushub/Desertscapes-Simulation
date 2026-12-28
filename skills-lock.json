@@ -35,6 +35,13 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github"
     },
+    "planning-and-task-breakdown": {
+      "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+      "computedHash": "fcce61a29cf1364e78761639c0eaddd97c033e64531749f62b000c9d0a257f21",
+      "skillPath": "skills/planning-and-task-breakdown/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
     "test-driven-development": {
       "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
       "computedHash": "638503f5e035f15f4828a49a3fa4b1441f053e165392e76df547cb0ac8c24438",
