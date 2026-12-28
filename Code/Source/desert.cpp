@@ -79,7 +79,8 @@ DuneSediment::~DuneSediment()
 }
 
 /*!
-\brief Export the current dune model as an obj file representing the full heightfield.
+\brief Export the current dune model as a triangulated OBJ heightfield.
+\pre The heightfield must have the same sample count on both axes (nx == ny) and at least two samples per axis.
 \param url file path
 */
 void DuneSediment::ExportObj(const std::string& url) const

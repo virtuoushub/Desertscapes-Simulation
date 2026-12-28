@@ -236,10 +236,10 @@ The default slope thresholds correspond approximately to 33° for sand and 68° 
 This file handles the lifecycle of the terrain model:
 
 - [`DuneSediment::DuneSediment()`](../Code/Source/desert.cpp#L37) — creates the terrain and populates it with randomized sediment and noise-based vegetation.
-- [`ExportObj()`](../Code/Source/desert.cpp#L85) — exports a triangulated 3D mesh.
-- [`ExportJPG()`](../Code/Source/desert.cpp#L151) — exports a grayscale heightmap.
+- [`ExportObj()`](../Code/Source/desert.cpp#L86) — exports a triangulated 3D mesh from a square sample grid (`nx == ny`, at least two samples per axis).
+- [`ExportJPG()`](../Code/Source/desert.cpp#L152) — exports a grayscale heightmap.
 
-An interesting capability not exercised by `main.cpp` is OBJ export. You could generate a mesh by adding:
+The public `DuneSediment` constructors create 256 × 256 sample grids. `ExportObj()` assumes this square-grid layout; grids with different sample counts on the two axes are unsupported. The default program does not export OBJ. To try it, add the call after the transverse JPEG export, before the next scenario replaces `dune`:
 
 ```cpp
 dune.ExportObj("transverse.obj");
