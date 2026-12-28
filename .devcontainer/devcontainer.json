@@ -1,7 +1,7 @@
 {
 	"image": "mcr.microsoft.com/devcontainers/universal:2",
-	"postCreateCommand": ["bash", ".devcontainer/bootstrap.sh"],
-	"postStartCommand": ["bash", ".devcontainer/doctor.sh"],
+	// "postCreateCommand": ["bash", ".devcontainer/bootstrap.sh"],
+	// "postStartCommand": ["bash", ".devcontainer/doctor.sh"],
 	"customizations": {
 		"vscode": {
 			"extensions": [
