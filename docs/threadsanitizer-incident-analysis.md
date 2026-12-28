@@ -31,3 +31,16 @@ The control loop is: **reviewer → command/harness → compiler and runner → 
 | Stop or keep retrying | The check stops before it exercises the intended path, or retries hide intermittent failures by retaining only the last success. | Bound execution and retries, preserve each outcome, and report the pass/fail counts. A timeout or startup failure is not a clean run. |
 
 `Desertscapes-Simulation-8ti` tracks making these checks repeatable and retaining their evidence. Local incident artifacts, if still present, are `/tmp/desert-tsan-smoke.d2nbIE/run-3.log` and `/tmp/desert-tsan-runner.3NN86Z/` (smoke logs, probe logs and separately captured probe statuses). The toolchain choice here records a verified recovery, not a project-wide decision to replace GCC.
+
+## Rerun the check
+
+On Linux x86-64, use Bash, GNU coreutils, and Clang 18 with its ThreadSanitizer runtime and matching LLVM OpenMP and Archer. On Ubuntu 24.04 these are provided by `clang-18`, `libclang-rt-18-dev`, and `libomp-18-dev` with its runtime dependencies. The script does not install packages or change host security settings. `TSAN_CXX` overrides `clang++-18`; `TSAN_LLVM_LIBDIR` overrides `/usr/lib/llvm-18/lib` (for example, to use locally extracted packages).
+
+```bash
+bash scripts/check-threadsanitizer.sh --self-test
+bash scripts/check-threadsanitizer.sh
+```
+
+The self-test needs no sanitizer. It verifies that a failed command keeps its nonzero status and the unpreviewed tail of its log. The review run performs three empty-program startup checks and three two-thread OpenMP/Archer checks, then attempts five runs of one fixed-seed simulation step. It stops at the first failed check or reported race rather than retrying until a run passes. The script returns `0` for **no race reported in the exercised runs**, `1` for **race reported**, and `2` for **inconclusive** (including setup or build failures, missing Archer startup, and timeouts). TSan ignores accesses from non-instrumented modules in this configuration; the result is not a claim about those modules or unexercised simulation paths.
+
+Archive the printed evidence directory with the review. It contains full combined logs, command lines and separate exit statuses, the generated probe inputs, the Git revision and status, a patch of tracked source changes, and compiler/runtime information. Use a clean checkout for results that need to be reproduced from the revision alone.
