@@ -1,6 +1,8 @@
 #include "desert.h"
 #include "noise.h"
 
+#include <cmath>
+
 // File scope variables
 #define MAX_BOUNCE 3
 
@@ -298,16 +300,24 @@ float DuneSediment::IsInShadow(int i, int j, const Vector2& windDir) const
 }
 
 /*!
-\brief Snaps the coordinates of a given point to stay within terrain boundaries.
+\brief Wraps a world point into the half-open terrain bounds.
 */
 void DuneSediment::SnapWorld(Vector2& p) const
 {
-	if (p[0] < 0)
-		p[0] = box.Size()[0] + p[0];
-	else if (p[0] >= box.Size()[0])
-		p[0] = p[0] - box.Size()[0];
-	if (p[1] < 0)
-		p[1] = box.Size()[1] + p[1];
-	else if (p[1] >= box.Size()[1])
-		p[1] = p[1] - box.Size()[1];
+	const Vector2 lower = box.BottomLeft();
+	const Vector2 upper = box.TopRight();
+	for (int axis = 0; axis < 2; ++axis)
+	{
+		// World points follow ArrayVertex's (z, x) order, opposite to the box.
+		const float lo = lower[1 - axis];
+		const float hi = upper[1 - axis];
+		if (p[axis] >= lo && p[axis] < hi)
+			continue;
+
+		const double period = double(hi) - lo;
+		const double offset = std::fmod(double(p[axis]) - lo, period);
+		const float wrapped = float(offset < 0.0 ? hi + offset : lo + offset);
+		// A point just below the seam can round to the excluded upper edge.
+		p[axis] = wrapped == hi ? std::nextafter(hi, lo) : wrapped;
+	}
 }
