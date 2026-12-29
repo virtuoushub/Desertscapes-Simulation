@@ -136,9 +136,14 @@ void DuneSediment::SimulationStepWorldSpace()
 		if (Random::Uniform() < 1.0 - vegetation[start1D])
 			PerformReptationOnCell(destI, destJ, bounce);
 	}
-	// End of the deposition loop - we have move matter from (startI, startJ) to (destI, destJ)
+	// Only rejected hops advance bounce, so reaching the limit means the grain is still in flight.
+	if (bounce == MAX_BOUNCE)
+	{
+#pragma omp atomic
+		sediments[ToIndex1D(destI, destJ)] += matterToMove;
+	}
 
-	// Perform reptation at the deposition simulationStepCount
+	// Perform reptation after deposition.
 	if (Random::Uniform() < 1.0 - vegetation[start1D])
 		PerformReptationOnCell(destI, destJ, bounce);
 
