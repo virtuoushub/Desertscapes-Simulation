@@ -1,15 +1,18 @@
-"""Run the ADR-002 native release comparison. Requires a fresh output directory."""
+"""Run the ADR-002 native release comparison, optionally resuming validated processes."""
 
 import argparse
 import csv
+import fcntl
 import filecmp
 import hashlib
+import json
 import math
 import os
 from pathlib import Path
 from statistics import median
 import subprocess
 import sys
+import tempfile
 
 MODES = ("legacy", "direct", "ordered")
 SCENARIOS = ("transverse", "barchan", "yardangs", "nabkha")
@@ -36,12 +39,14 @@ def report(samples):
     )
 
 
-def run(driver, directory, mode):
-    directory.mkdir()
-    print(f"Starting {directory.name}: {mode}", flush=True)
+def launch(driver, directory, mode, lock_fd):
+    # Keep the lock even if the parent dies while the simulator is still writing.
+    with (directory / "report.csv").open("w") as out:
+        subprocess.run([driver, mode], cwd=directory, stdout=out, check=True, timeout=7200, pass_fds=(lock_fd,))
+
+
+def validate(directory):
     results = directory / "report.csv"
-    with results.open("w") as out:
-        subprocess.run([driver, mode], cwd=directory, stdout=out, check=True, timeout=7200)
     checker = Path(__file__).with_name("check-scenario-jpegs.py")
     subprocess.run([sys.executable, checker, directory], check=True)
     with results.open() as stream:
@@ -65,46 +70,113 @@ def run(driver, directory, mode):
     return times, hashes
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("driver", type=Path)
-    parser.add_argument("output", type=Path)
-    args = parser.parse_args()
-    driver = args.driver.resolve(strict=True)
-    root = args.output.resolve()
-    root.mkdir()
-    os.environ.update(OMP_DYNAMIC="FALSE", OMP_THREAD_LIMIT="2")
-    samples = {mode: [] for mode in MODES}
-    baseline = None
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def machine_id():
+    # A different host boot cannot be assumed to have comparable performance.
+    return digest(Path("/proc/sys/kernel/random/boot_id"))
+
+
+def schedule():
     for i in range(ROUNDS):
         for j in range(len(MODES)):
             mode = MODES[(i + j) % len(MODES)]
-            directory = root / f"{i + 1}-{mode}"
-            times, hashes = run(driver, directory, mode)
-            if baseline is None:
-                baseline = hashes
-            if hashes != baseline:
-                raise ValueError(f"initial terrain or vegetation mismatch: {directory}")
-            samples[mode].append(times)
-            if mode != "legacy" and not filecmp.cmp(root / "1-direct/final.bin", directory / "final.bin", shallow=False):
-                raise ValueError(f"final terrain mismatch: {directory}")
-    fast = report(samples)
+            yield f"{i + 1}-{mode}", mode
     for mode in ("verify-direct", "verify-ordered"):
-        directory = root / mode
-        _, hashes = run(driver, directory, mode)
-        if hashes != baseline or not filecmp.cmp(root / "1-direct/final.bin", directory / "final.bin", shallow=False):
-            raise ValueError(f"verification grids differ from timed runs: {directory}")
-    direct, ordered = (root / mode / "trace.bin" for mode in ("verify-direct", "verify-ordered"))
-    if direct.stat().st_size != sum(STEPS) * CELLS * 32 or not filecmp.cmp(direct, ordered, shallow=False):
-        raise ValueError("incomplete or unequal event outcomes and post-maintenance grids")
+        yield mode, mode
+
+
+def save(path, state):
+    pending = path.with_suffix(".tmp")
+    with pending.open("w") as stream:
+        json.dump(state, stream, indent=2)
+        stream.flush()
+        os.fsync(stream.fileno())
+    pending.replace(path)
+
+
+def benchmark(driver, root, resume=False, produce=launch):
+    os.environ.update(OMP_DYNAMIC="FALSE", OMP_THREAD_LIMIT="2")
+    if not resume:
+        root.mkdir()
+    with (root / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        config = {
+            "version": 1, "driver": digest(driver), "boot": machine_id(),
+            "affinity": sorted(os.sched_getaffinity(0)), "kernel": os.uname().release,
+            "openmp": {k: v for k, v in os.environ.items() if k.startswith(("OMP_", "GOMP_"))},
+            "schedule": [name for name, _ in schedule()], "scenarios": list(SCENARIOS),
+            "steps": list(STEPS), "cells": CELLS,
+        }
+        path = root / "checkpoint.json"
+        if resume:
+            state = json.loads(path.read_text())
+            if state["config"] != config:
+                raise ValueError("incompatible driver, machine or workload; start a fresh comparison")
+            if list(state["runs"]) != config["schedule"][:len(state["runs"])]:
+                raise ValueError("checkpoints are not a contiguous prefix of the interleaved schedule")
+        else:
+            state = {"config": config, "runs": {}}
+            save(path, state)
+        return collect(driver, root, state, produce, lock.fileno())
+
+
+def collect(driver, root, state, produce, lock_fd):
+    samples = {mode: [] for mode in MODES}
+    baseline = None
+    for name, mode in schedule():
+        directory = root / name
+        saved = name in state["runs"]
+        if not saved:
+            if directory.exists():
+                archive = Path(tempfile.mkdtemp(prefix="incomplete-", dir=root))
+                directory.rename(archive / name)
+            directory.mkdir()
+            print(f"Starting {name}: {mode}", flush=True)
+            produce(driver, directory, mode, lock_fd)
+        files = {p.name: digest(p) for p in directory.iterdir() if p.is_file()}
+        if saved and files != state["runs"][name]:
+            raise ValueError(f"checkpoint files changed: {directory}")
+        times, hashes = validate(directory)
+        if baseline is None:
+            baseline = hashes
+        if hashes != baseline:
+            raise ValueError(f"initial terrain or vegetation mismatch: {directory}")
+        if mode != "legacy" and not filecmp.cmp(root / "1-direct/final.bin", directory / "final.bin", shallow=False):
+            raise ValueError(f"final terrain mismatch: {directory}")
+        if mode in samples:
+            samples[mode].append(times)
+        else:
+            trace = directory / "trace.bin"
+            if trace.stat().st_size != sum(STEPS) * CELLS * 32:
+                raise ValueError(f"incomplete trace: {directory}")
+            if mode == "verify-ordered" and not filecmp.cmp(root / "verify-direct/trace.bin", trace, shallow=False):
+                raise ValueError("unequal event outcomes or post-maintenance grids")
+        if not saved:
+            state["runs"][name] = files
+            save(root / "checkpoint.json", state)
+        print(f"{'Reused' if saved else 'Checkpointed'} {name}", flush=True)
+    fast = report(samples)
     print("PASS: exact event and grid comparison")
     print("Performance gate:", "PASS" if fast else "FAIL")
     return 0 if fast else 1
 
 
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("driver", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--resume", action="store_true", help="validate and reuse the completed prefix")
+    args = parser.parse_args()
+    return benchmark(args.driver.resolve(strict=True), args.output.resolve(), args.resume)
+
+
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(f"Inconclusive: {error}", file=sys.stderr)
         sys.exit(2)

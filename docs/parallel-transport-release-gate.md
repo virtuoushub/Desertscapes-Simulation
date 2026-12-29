@@ -79,12 +79,12 @@ Ubuntu LLVM `22.1.2` also failed the first native empty control with the layout 
 
 ## Native release comparison
 
-Run on an otherwise idle Linux x86-64 host, **not** under emulation or sanitizers. Allow several hours and at least 7 GiB free for the two full traces and supporting files. From the repository root:
+Run on an otherwise idle Linux x86-64 host, **not** under emulation or sanitizers. Use Python 3.11 or newer. Allow several hours and at least 7 GiB free for the two full traces and supporting files, plus space for any interrupted traces. From the repository root in Codespaces (elsewhere substitute a persistent directory for `/workspaces`):
 
 ```bash
 (
     set -euo pipefail
-    out=$(mktemp -d)
+    out=$(mktemp -d /workspaces/desert-benchmark.XXXXXX)
     echo "Native evidence: $out"
     uv venv "$out/validation"
     uv pip sync --python "$out/validation/bin/python" scripts/validation/requirements.txt
@@ -101,3 +101,24 @@ The [runner](../scripts/validation/run-transport-benchmark.py) rotates the start
 The [driver](../scripts/validation/transport-benchmark.cpp) times initialization, transport including replay, maintenance and JPEG export. It excludes field dumps and validation. Each `report.csv` row records scenario, seconds, attempts, stale replays, budget replays and process peak RSS so far in KiB (`VmHWM`, excluding the Python launcher). Total time is the sum of the four scenario times. The ordered engine requests two workers for every full 64-attempt batch and rejects smaller teams. The two additional untimed processes record every event outcome, source, destination, rejected hop count and both complete grids after each step. The ordered trace also requires both worker IDs on tracked reads in the first batch of every step.
 
 A pass requires equal full traces and the [ADR-002 thresholds](decisions/0002-terrain-update-model.md#verification-and-release-gate): ordered median total time at most 80% of **each** control's median and no scenario median more than 10% slower than either control. Exit `0` means pass, `1` means the completed comparison missed the speed target and `2` indicates an incomplete or invalid comparison. Never infer a pass from partial CSV files. Rollback from the opt-in is a fresh run without `--ordered-batches`.
+
+### Resume an interrupted native comparison
+
+Save the printed evidence path. The runner atomically replaces `native/checkpoint.json` **after** each complete, validated process. A CSV row marks a scenario, not a checkpoint. A second runner cannot acquire the same output lock while the first runner or its driver is active. If interrupted, set `out` to the original evidence directory and run from the repository root:
+
+```bash
+(
+    set -euo pipefail
+    : "${out:?Set out to the saved native evidence directory}"
+    if [[ ! -x "$out/validation/bin/python" ]]; then
+        uv venv --allow-existing "$out/validation"
+    fi
+    uv pip sync --python "$out/validation/bin/python" scripts/validation/requirements.txt
+    "$out/validation/bin/python" -u scripts/validation/run-transport-benchmark.py \
+        --resume "$out/benchmark" "$out/native" 2>&1 | tee -a "$out/resume.log"
+)
+```
+
+Resume rechecks file hashes, JPEGs, reports and fields before reusing a contiguous sequence of completed runs. It moves uncheckpointed output to `incomplete-*/` and restarts that entire process, preserving the original interleaving and maintenance history. Both untimed verification runs follow the same rules. Old output directories without a manifest cannot be resumed automatically.
+
+The driver digest, workload, OpenMP settings, CPU affinity, kernel and Linux boot ID must match. A container restart on the same host boot may qualify; a reboot or replacement VM requires a new comparison, even if `/workspaces` survived. If recorded evidence changed or the machine is incompatible, preserve the old directory and start fresh. Do not edit the manifest to force a match.
