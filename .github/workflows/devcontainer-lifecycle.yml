@@ -6,6 +6,8 @@ on:
       - '.devcontainer/**'
       - 'Code/**'
       - 'G++/**'
+      - '.python-version'
+      - 'scripts/obj-verification/*.py'
       - 'tests/integration/devcontainer-lifecycle.bats'
       - '.github/workflows/devcontainer-lifecycle.yml'
   pull_request:
@@ -13,6 +15,8 @@ on:
       - '.devcontainer/**'
       - 'Code/**'
       - 'G++/**'
+      - '.python-version'
+      - 'scripts/obj-verification/*.py'
       - 'tests/integration/devcontainer-lifecycle.bats'
       - '.github/workflows/devcontainer-lifecycle.yml'
   workflow_dispatch:

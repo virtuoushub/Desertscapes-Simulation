@@ -5,7 +5,9 @@ setup() {
     sandbox=$(mktemp -d)
     workspace="$sandbox/workspace"
     mkdir -p "$workspace"
-    cp -r "$root/"{.devcontainer,G++,Code} "$workspace/"
+    cp -r "$root/"{.devcontainer,.python-version,G++,Code} "$workspace/"
+    mkdir -p "$workspace/scripts"
+    cp -r "$root/scripts/obj-verification" "$workspace/scripts/"
     rm -rf -- "$workspace/G++/Out"
     cli=(npx --yes @devcontainers/cli@0.93.0)
 }
@@ -26,6 +28,11 @@ teardown() {
     grep -F 'Running the postStartCommand from devcontainer.json' "$sandbox/create.log"
     grep -F 'OK: 64-bit C++14 and OpenMP compile, link and run.' "$sandbox/create.log"
     container=$(jq -er .containerId "$sandbox/create.json")
+
+    "${cli[@]}" exec --workspace-folder "$workspace" uvx --version
+    "${cli[@]}" exec --workspace-folder "$workspace" uv run --no-project python -c \
+        'from pathlib import Path; import platform; assert platform.python_version() == Path(".python-version").read_text().strip(), platform.python_version()'
+    "${cli[@]}" exec --workspace-folder "$workspace" uv run --no-project python -m unittest discover -s scripts/obj-verification -p test_geometry.py
 
     docker stop "$container" >/dev/null
     if ! "${cli[@]}" up --workspace-folder "$workspace" > "$sandbox/restart.json" 2> "$sandbox/restart.log"; then

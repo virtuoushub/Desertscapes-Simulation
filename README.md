@@ -45,6 +45,8 @@ Run the devcontainer Bash tests with `bats tests/bash` (install `bats` through A
 
 The [lifecycle integration workflow](.github/workflows/devcontainer-lifecycle.yml) runs on changes to the devcontainer, C++ build inputs, or lifecycle test, and on manual dispatch. To run it locally with Docker, Node/npm, `jq`, and Bats, use `bats tests/integration/devcontainer-lifecycle.bats`. It builds, starts, and restarts a real devcontainer without needing a GitHub Codespace.
 
+The devcontainer includes `uv` and `uvx`. For the standalone Python checks, `uv run --no-project python -m unittest discover -s scripts/obj-verification -p test_geometry.py` uses the Python version pinned in `.python-version`, downloading it on first use if needed. These tests need no project virtual environment or pip dependencies. Ubuntu's `python3` is unchanged for Doctor and existing shell scripts; Blender's `bpy` runs in Blender's own Python environment.
+
 Running the program will output 4 .jpg files (heightmaps/elevation maps) in the current directory. Tests have been made on:
 * Visual Studio 2017: double click on the solution in ./VS2017/ and Ctrl + F5 to run
 * Visual Studio 2019: double click on the solution in ./VS2019/ and Ctrl + F5 to run
