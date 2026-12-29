@@ -21,4 +21,8 @@ test:
 	$(CXX) -std=c++14 -fopenmp -I../Code/Include $(CPPFLAGS) $(CXXFLAGS) \
 		world-wrap.cpp $(sources) $(LDFLAGS) $(LDLIBS) -o "$$out/world-wrap"; \
 	"$$out/world-wrap"; \
-	printf '%s\n' 'PASS: world wrapping and shifted terrain samples'
+	printf '%s\n' 'PASS: world wrapping and shifted terrain samples'; \
+	$(CXX) -std=c++14 -fopenmp -I../Code/Include $(CPPFLAGS) $(CXXFLAGS) \
+		saltation.cpp $(sources) $(LDFLAGS) -Wl,--wrap=rand $(LDLIBS) -o "$$out/saltation"; \
+	"$$out/saltation"; \
+	printf '%s\n' 'PASS: saltation deposits exactly once and conserves sand'
