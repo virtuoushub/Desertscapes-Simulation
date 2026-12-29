@@ -49,6 +49,18 @@ bash .devcontainer/doctor.sh --with-mise   # Also check the locked workspace too
 
 To run manual smoke checks from an authenticated machine, run `bash scripts/check-codespace.sh CODESPACE_NAME`. To verify the automatic hooks instead, record `since=$(date -u +%s)` before creating a fresh Codespace or triggering a full rebuild. For a rebuild of an existing workspace, first run `make -C G++ clean` inside that Codespace to remove the previous executable and objects. Then run `bash scripts/check-codespace.sh CODESPACE_NAME --lifecycle-since "$since"` from the machine where you recorded the timestamp. This read-only check requires a new link, a new executable, and a successful Doctor run in the creation log; it does not run bootstrap or either hook. If configuration is still running when the Codespace becomes available, rerun the check after the lifecycle log finishes. To automate the whole sequence on a dedicated test Codespace, run `bash scripts/check-codespace.sh CODESPACE_NAME --rebuild-and-restart`. This **cleans the generated simulator files, requests a full rebuild (clearing cached Docker images), then stops and starts the Codespace**. It waits for automatic lifecycle evidence and checks that the restart runs Doctor without rerunning `postCreateCommand` or replacing the executable. It uses the currently checked-out revision and does not pull changes. See the [incident write-up](docs/codespaces-incident-analysis.md) for the provisioning baseline and recovery steps.
 
+### Pi issue workflow
+
+From the repository root in a trusted Pi session, run `/reload` if needed, then use:
+
+```text
+/implement Desertscapes-Simulation-woh
+```
+
+[`/implement`](.pi/prompts/implement.md) is a Pi shortcut for the portable [`implement-bead` Agent Skill](.agents/skills/implement-bead/SKILL.md), which uses the incremental implementation skill. It checks and claims one ready Bead, works in a sibling Git worktree, runs the relevant checks, and makes a Conventional Commit. Invoking `/implement` authorizes merging the verified result into the current non-default branch and pushing both branches to `origin`; loading the skill directly does not grant that permission. A dirty or out-of-date checkout or a failed check stops delivery. If the bead calls for maintainer approval, Pi stops at that gate; `woh`, for example, is a design review, not a request to enable parallel transport. Beads sync remains a separate action.
+
+When editing the skill, run `skills-ref validate .agents/skills/implement-bead` using the [Agent Skills reference validator](https://agentskills.io/specification#validation). That checks `SKILL.md`; Pi separately discovers and expands the slash-command template.
+
 ### Testing
 
 Run the devcontainer Bash tests with `bats tests/bash` (install `bats` through APT if needed). The suite uses controlled command fixtures for unit, regression, and bootstrap/doctor integration tests, including Focal's missing `shfmt` package and the Yarn signing-key error. A fixed-seed fuzz test exercises checkout and temporary paths containing spaces and shell metacharacters. The suite does not need sudo or network access. [GitHub Actions](.github/workflows/bash-tests.yml) also runs bootstrap and doctor against a clean Ubuntu 24.04 container; this does not replace checking a fresh Codespace on its configured image.
