@@ -7,8 +7,8 @@
 | `make -C tests` and fresh GNU Make `release64` build | Passed. The ordered fixture exercises actual post-read worker overlap, read-only conflicts, new replay writes, abrasion, and fifth-step owner maintenance. `scripts/check-cpp.sh` passed with five existing cppcheck advisories. |
 | Complete default scenario smoke test | Passed. All 1,500 steps completed and the four default JPEGs fully decoded as nonblank 256 × 256 images. This is a serial smoke test, not a parallel race probe or a performance comparison. |
 | Source review of the ordered event path | No untracked mutable terrain access found in the reviewed path, under ADR-002's single-owner constraint. See below. |
-| Qualified parallel ThreadSanitizer / Archer | **Inconclusive.** The Clang 21 harness linked its empty TSan executable, then failed empty-program qualification with a TSan address-layout error. It did not build or run the OpenMP/Archer control or the ordered fixture. |
-| Release benchmark and full-workload parallel/event-local comparison | **Not run.** The race prerequisite was already inconclusive. Neither the historical serial baseline nor the shorter `o5t` smoke comparison establishes the ≥1.25× target against both controls or the per-scenario ceiling. |
+| Qualified parallel ThreadSanitizer / Archer | **Passed in a two-vCPU Linux guest.** All five instrumented runs of the overlapping fixture completed without a race report. Native TSan startup on this host remains inconclusive. |
+| Release benchmark and full-workload parallel/event-local comparison | **Not established.** Require the complete [native comparison](#native-release-comparison) before reconsidering the default. Neither guest execution nor short runs count toward the speedup target. |
 
 ## Source review and order checks
 
@@ -59,8 +59,45 @@ bash scripts/check-threadsanitizer.sh --ordered-batches
 
 The self-test checks status preservation, requires Archer's TSan startup diagnostic in addition to generic OMPT registration, and rejects an ordered run without the fixture's completion marker. The ordered mode qualifies empty-program and OpenMP/Archer startup before running the fixture. All five runs must be clean and include both startup diagnostics and the completion marker. A simulation race report exits `1` even if registration or completion is missing; failed qualification or an incomplete simulation run without a race report exits `2`. The no-argument mode still exercises serial transport and cannot qualify the parallel path.
 
+### Guest result
+
+A clean clone of `7b138d7e68027246a68e15221b89473f36af0b49` ran the committed harness in a [network-isolated QEMU guest](parallel-transport-guest.md) with two virtual CPUs, 2 GiB RAM, Ubuntu Linux `7.0.0-56-generic` and Clang `18.1.8` with matching compiler-rt, libomp and Archer. LLVM 18 can append Archer's startup message to libomp's tool-search line. The harness now matches the full Archer diagnostic anywhere on that line while still requiring OMPT registration. Its self-test failed before that correction and passed afterward.
+
+The first guest run of this commit passed startup but timed out compiling the fixture while native tests were running (compiler status `124`, harness `2`). After stopping competing work, a separate run with unchanged timeouts passed end to end. All three empty controls, three OpenMP/Archer controls and five simulation processes exited `0`. Each simulation log contained both startup diagnostics and the post-read overlap completion marker. No TSan race was reported; the harness returned `0`. The guest revision and harness and fixture hashes matched the checkout. The two console captures are `/tmp/desert-843-resume.HTo61L/guest.log` and `isolated.log` respectively.
+
+A separate sensitivity check in the same guest setup deliberately wrote to a shared local integer from two OpenMP workers without synchronization. TSan reported conflicting writes and exited `99`; the classifier returned `1`. This control was not part of the five simulation runs. Its log is `/tmp/desert-843-guest.3iG5lf/sensitivity.log`. The clean result covers only the exercised simulation paths and does not predict native performance.
+
+### Native startup failures
+
 On this runner the installed Ubuntu Clang `21.1.8 (6ubuntu1)` initially lacked `libclang_rt.tsan*.a`. The checkpoint set `TSAN_CXX` to `/tmp/desert-843-gate.2AI9Th/clang-tsan`, a wrapper that passed Clang 21 `-resource-dir` pointing into the locally extracted `libclang-rt-21-dev`, and set `TSAN_LLVM_LIBDIR=/usr/lib/llvm-21/lib`. The empty program linked, but `empty-1` exited `99` with “encountered an incompatible memory layout but was unable to disable ASLR.” A rerun with the stricter classifier also stopped during empty-program qualification (one clean startup, then the same failure on `empty-2`; logs in `/tmp/desert-tsan.l6zQ41/`). Neither run reported a data race or changed host security settings.
 
-Separately, the original ordered fixture linked using the same wrapper, the harness's `-std=c++14 -O1 -g -fsanitize=thread -no-pie -fopenmp` flags and LLVM 21 headers and libraries. See `/tmp/desert-843-gate.2AI9Th/build-ordered-tsan.log` and `ordered-tsan` in the same directory. That was a build-only check, not a qualified execution. An uninstrumented Clang/OpenMP fixture did pass; that is functional evidence only.
+A follow-up used Ubuntu Clang `18.1.8 (20ubuntu8)` with matching compiler-rt, libomp and Archer extracted under `/tmp`, without installing packages or changing host security settings. The empty executable linked, but `empty-1` exited `139` after a TSan runtime check failed; the harness returned `2` (inconclusive). A separate `strace -e trace=personality` run of that empty executable showed the initial personality query succeeding and `personality(PER_LINUX|ADDR_NO_RANDOMIZE)` returning `-1 EPERM (Operation not permitted)` before the process received `SIGSEGV`. This confirms that the runner denied TSan's attempt to disable ASLR; it provides no evidence about simulator races. See `/tmp/desert-tsan.BmRbHJ/` for the harness logs and `/tmp/desert-843-tsan-triage.AFl8zb/clang18-personality.trace` for the trace.
 
-Local evidence: `/tmp/desert-843-gate.2AI9Th/` (fresh build, smoke JPEGs, focused tests and maintenance mutation), `/tmp/desert-cpp-quality.40A05z/` (fresh release build and static analysis), and `/tmp/desert-tsan.cpC0Ac/` (qualification logs and command statuses). Temporary paths may not survive the workspace. To reconsider the default, repeat the qualified parallel run and execute the complete, matched, interleaved [ADR-002 benchmark and full-workload comparison](decisions/0002-terrain-update-model.md#verification-and-release-gate). Until then, rollback from the opt-in is a fresh run without `--ordered-batches`.
+Separately, the original ordered fixture linked using the same Clang 21 wrapper, the harness's `-std=c++14 -O1 -g -fsanitize=thread -no-pie -fopenmp` flags and LLVM 21 headers and libraries. See `/tmp/desert-843-gate.2AI9Th/build-ordered-tsan.log` and `ordered-tsan` in the same directory. That was a build-only check, not a qualified execution. An uninstrumented Clang/OpenMP fixture did pass; that is functional evidence only.
+
+Ubuntu LLVM `22.1.2` also failed the first native empty control with the layout error (status `99`, harness `2`; `/tmp/desert-tsan.BIc7cv/`). Local evidence paths in this report are temporary and may not survive the workspace.
+
+## Native release comparison
+
+Run on an otherwise idle Linux x86-64 host, **not** under emulation or sanitizers. Allow several hours and at least 7 GiB free for the two full traces and supporting files. From the repository root:
+
+```bash
+(
+    set -euo pipefail
+    out=$(mktemp -d)
+    echo "Native evidence: $out"
+    uv venv "$out/validation"
+    uv pip sync --python "$out/validation/bin/python" scripts/validation/requirements.txt
+    g++ -std=c++14 -m64 -O3 -mtune=native -march=native -flto -g -fopenmp \
+        -ICode/Include -ICode/Source scripts/validation/transport-benchmark.cpp \
+        Code/Source/{desert,desert-flow,desert-simulation}.cpp -s -o "$out/benchmark"
+    "$out/validation/bin/python" -u scripts/validation/run-transport-benchmark.py \
+        "$out/benchmark" "$out/native" 2>&1 | tee "$out/native.log"
+)
+```
+
+The [runner](../scripts/validation/run-transport-benchmark.py) rotates the starting mode across seven rounds of legacy, direct event-local and ordered execution. Each process runs the four scenarios in the same order with 300, 300, 600 and 300 steps, starting at maintenance count zero. Each scenario therefore starts at phase zero modulo five. Constructor seeds are `200` through `203`; event-local transport uses seed `42` and scenario IDs `0` through `3`. The runner compares SHA-256 hashes of the initial bedrock, sediment and vegetation fields, validates all JPEGs, and compares final event-local grids byte for byte.
+
+The [driver](../scripts/validation/transport-benchmark.cpp) times initialization, transport including replay, maintenance and JPEG export. It excludes field dumps and validation. Each `report.csv` row records scenario, seconds, attempts, stale replays, budget replays and process peak RSS so far in KiB (`VmHWM`, excluding the Python launcher). Total time is the sum of the four scenario times. The ordered engine requests two workers for every full 64-attempt batch and rejects smaller teams. The two additional untimed processes record every event outcome, source, destination, rejected hop count and both complete grids after each step. The ordered trace also requires both worker IDs on tracked reads in the first batch of every step.
+
+A pass requires equal full traces and the [ADR-002 thresholds](decisions/0002-terrain-update-model.md#verification-and-release-gate): ordered median total time at most 80% of **each** control's median and no scenario median more than 10% slower than either control. Exit `0` means pass, `1` means the completed comparison missed the speed target and `2` indicates an incomplete or invalid comparison. Never infer a pass from partial CSV files. Rollback from the opt-in is a fresh run without `--ordered-batches`.
