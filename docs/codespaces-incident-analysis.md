@@ -63,3 +63,9 @@ On a subsequent GitHub Codespaces full rebuild at `d506003`, the lifecycle log s
 VS Code also displayed a “No Python found” prompt offering to download and run the Astral `uv` installer. The base image does not ship Python, and bootstrap is responsible for installing `python3`. The prompt is consistent with interpreter discovery before provisioning completes or after it fails; it does not establish that `uv` is required or that the prompt caused the APT failure.
 
 The revised Containerfile runs bootstrap in provisioning-only mode at image build time. `postCreateCommand` now just builds the simulator from the checkout, and `postStartCommand` runs Doctor. This removes lifecycle-time APT from both commands without claiming to identify the process that removed the archives. Python is installed before the editor starts. Manual bootstrap still provisions tools and builds the simulator.
+
+## Automated clean rebuild — 2026-12-29
+
+The `--rebuild-and-restart` runner from local revision `d9b24c5` exercised `redesigned-parakeet-gr5ppg7w4qcp75q` at checked-out revision `a26a971`. It cleaned the generated simulator files and requested a full rebuild. The lifecycle log shows `postCreateCommand` at 00:32:46 UTC, a new `Desertscape` link at 00:32:49 UTC, and `postStartCommand` passing Doctor's OpenMP probe at 00:32:52 UTC. The runner verified a newly built executable and a successful lifecycle outcome without manually invoking either hook.
+
+The restart phase was blocked: `gh codespace stop` returned HTTP `403` (`Resource not accessible by integration`). The Codespace remained `Available`; no start was attempted, so Doctor-on-restart is **not verified in GitHub Codespaces**. The local Dev Containers CLI restart test remains separate evidence. To verify the hosted restart, rerun the sequence with credentials authorized to stop and start that Codespace. The captured smoke log was `/tmp/desertscapes-full-lifecycle.7NMsBI` on the machine running the check.
