@@ -11,6 +11,15 @@ Preserve legacy serial transport as the no-flag default. Keep one event kernel, 
 - **Respect API boundaries.** A public 4×3 scalar field sampled at the upper corner can address index 14 of 12. Correct stride, inverse and edge calculations without promising rectangular simulation or OBJ support. Keep failure handling distinct from changes to physical behavior.
 - **Preserve the original controls.** Compare pristine binaries before instrumentation. On the review host, no-flag Yardangs and Nabkha JPEGs differed between `ad6c660` and `beafe18`; Transverse and Barchan matched. Relinking with per-step checksums made the difference disappear. That result neither identifies a cause nor establishes pristine grid equality. Do not turn historical JPEG identity into a release criterion.
 
+## Stabilization decision (`21g`)
+
+Before approving either material’s rule, the maintainer must record two decisions:
+
+1. **Where does rejection take effect?** If a geometry is unsupported, specify whether the guarantee covers a standalone stabilization call, a whole event or a whole step. A guard at stabilization entry can run after a sand debit or deposit, or after the fifth-step counter advances. For each affected entry point, specify and test what may change in both layers, earlier commits, RNG state and maintenance phase, and whether retry is safe. Under ADR-002, never restart a partially committed step on that terrain.
+2. **What must the stale-cycle test prove?** [The existing fixture](../tests/ordered-terrain-batches.cpp) expects `OverBudget` because speculation cycles. A progress rule may end that cycle; rejecting the geometry may prevent the attempt entirely. Record the expected outcome of `StaleStabilizationCycleRunsOutOfWorkBudget` under the chosen rule. Keep independent tests for stale replay and for exceeding the cumulative speculative enqueue limit with a small pending queue. Neither limit applies to live stabilization or owner replay.
+
+Check the rule against ADR-002’s flow eligibility, weights, operation order and failure guarantees. If any must change, obtain approval for a superseding ADR before implementing the conflicting behavior. Record the rationale even if the existing contract suffices.
+
 ## Task index
 
 Beads owns status, dependencies, estimates, fixtures, likely files, acceptance criteria and verification commands. Use `bd ready --label code-remediation` and `bd show <id>`. **After** lists prerequisite ID suffixes; a dash means no blocker. Rows are ordered within a workstream, not a requirement to serialize independent work.
@@ -36,7 +45,20 @@ Beads owns status, dependencies, estimates, fixtures, likely files, acceptance c
 
 Start the two controls together, using pinned revisions. Field safety, shadow traversal, exception characterization and exporter work can proceed separately once the plan is approved. Coordinate edits to `desert-flow.cpp`, `desert-simulation.cpp` and `tests/Makefile`; use isolated worktrees and rerun shared fixtures after integration. The field checkpoint feeds the contributor guide (`b5v`); the simulator checkpoint feeds the [joint review](tooling-remediation.md#joint-review) (`1mu`).
 
-For behavior changes, first demonstrate the failure under a bounded test, then run `make -C tests` and a fresh `make -C G++`. Record the exact revision, test configuration, observed results and limitations in Beads. At integration run `bash scripts/check-cpp.sh`, decode all four no-flag images in an empty output directory and compare both terrain layers on matched direct/ordered fixtures. These checks are not a full race qualification or benchmark.
+## Integration checks
+
+For behavior changes, demonstrate the failure under a bounded test first. Run `make -C tests` and build with `make -C G++` in a new worktree, or run `make -C G++ clean && make -C G++` in a disposable checkout. Clean Git status alone does not exclude ignored objects or binaries.
+
+At each integration checkpoint, record the clean revision and the pre-remediation comparison base with `git rev-parse HEAD beafe18`. From the repository root run `bash scripts/check-cpp.sh beafe18` to include committed C++ changes. The no-argument form compares against `HEAD` and is for working-tree changes only. If history changes, verify and record an equivalent pre-remediation ancestor rather than silently narrowing the comparison.
+
+At `km2`, run the newly built executable without flags from an empty output directory:
+
+```bash
+simulator="$PWD/G++/Out/Desertscape"
+out=$(mktemp -d) && (cd -- "$out" && timeout 15m "$simulator")
+```
+
+Require a zero exit before decoding all four images in `$out`. Compare both terrain layers on matched direct/ordered fixtures. Record the configuration, results and limitations in Beads. These checks are not a full race qualification or benchmark.
 
 ## Decisions still open
 
