@@ -1,4 +1,5 @@
 #include "desert.h"
+#include "live-terrain-access.h"
 
 #include <algorithm>
 #include <omp.h>
@@ -20,7 +21,18 @@ the material to. Arrays nei and nslope contains respectively the neighbours in g
 */
 int DuneSediment::CheckSedimentFlowRelative(const Vector2i& p, float tanThresholdAngle, Vector2i* nei, float* nslope) const
 {
-	const float zp = Height(p.x, p.y);
+	return EventSedimentFlow(LiveTerrainRead(bedrock, sediments), p, tanThresholdAngle, nei, nslope);
+}
+
+template <class Terrain>
+int DuneSediment::EventSedimentFlow(const Terrain &terrain, const Vector2i &p, float tanThresholdAngle, Vector2i *nei, float *nslope) const
+{
+	const auto height = [&](const Vector2i &point)
+	{
+		const int cell = ToIndex1D(point);
+		return terrain.Read(TerrainLayer::Bedrock, cell) + terrain.Read(TerrainLayer::Sediment, cell);
+	};
+	const float zp = height(p);
 	int n = 0;
 	float slopesum = 0.0;
 	for (int i = 0; i < 8; i++)
@@ -28,7 +40,7 @@ int DuneSediment::CheckSedimentFlowRelative(const Vector2i& p, float tanThreshol
 		Vector2i b = Next(p.x, p.y, i);
 		if (b.x < 0 || b.x >= nx || b.y < 0 || b.y >= ny)
 			continue;
-		const float step = zp - Height(b.x, b.y);
+		const float step = zp - height(b);
 		const float unitSlope = step / length8[i];
 		if (step > 0.0f && unitSlope / cellSize > tanThresholdAngle)
 		{
@@ -77,12 +89,18 @@ int DuneSediment::CheckBedrockFlowRelative(const Vector2i& p, float tanThreshold
 }
 
 /*!
-\brief Stabilize a given grid vertex with the use of CheckSedimentFlowRelative() function.
-Used by multi-thread functions, but can also be used in a single-thread context.
+\brief Stabilize a given grid vertex using CheckSedimentFlowRelative().
 \param i x coordinate
 \param j y coordinate
 */
 void DuneSediment::StabilizeSedimentRelative(int i, int j)
+{
+	LiveTerrainAccess terrain(bedrock, sediments);
+	StabilizeEventSediment(terrain, i, j);
+}
+
+template <class Terrain>
+void DuneSediment::StabilizeEventSediment(Terrain &terrain, int i, int j) const
 {
 	std::vector<Vector2i> queueToStabilize;
 	Vector2i pts[8];
@@ -94,11 +112,11 @@ void DuneSediment::StabilizeSedimentRelative(int i, int j)
 		Vector2i current = queueToStabilize[0];
 		queueToStabilize.erase(queueToStabilize.begin());
 		int id = ToIndex1D(current);
-		if (sediments.Get(id) <= 0.0)
+		if (terrain.Read(TerrainLayer::Sediment, id) <= 0.0)
 			continue;
 
 		// Compute flow in all directions
-		n = CheckSedimentFlowRelative(current, tanThresholdAngleSediment, pts, s);
+		n = EventSedimentFlow(terrain, current, tanThresholdAngleSediment, pts, s);
 		if (n == 0)
 			continue;
 
@@ -106,18 +124,25 @@ void DuneSediment::StabilizeSedimentRelative(int i, int j)
 		for (int a = 0; a < n; a++)
 		{
 			int nID = ToIndex1D(pts[a]);
-#pragma omp atomic
-			sediments[nID] += matterToMove * s[a];
+			// Preserve the legacy atomic update's rounding before the addition,
+			// even if an optimized build inlines the accessor and can contract it.
+			const volatile float credit = matterToMove * s[a];
+			terrain.Add(TerrainLayer::Sediment, nID, credit);
 
 			// Push neighbour to latter check stabilization
 			queueToStabilize.push_back(pts[a]);
 		}
 
 		// Remove sediments from the current point
-#pragma omp atomic
-		sediments[id] -= matterToMove;
+		terrain.Add(TerrainLayer::Sediment, id, -matterToMove);
 	}
 }
+
+// Transport in desert-simulation.cpp uses a direct and an interchangeable adapter.
+template int DuneSediment::EventSedimentFlow(const LiveTerrainAccess &, const Vector2i &, float, Vector2i *, float *) const;
+template int DuneSediment::EventSedimentFlow(const TerrainEventAccess &, const Vector2i &, float, Vector2i *, float *) const;
+template void DuneSediment::StabilizeEventSediment(LiveTerrainAccess &, int, int) const;
+template void DuneSediment::StabilizeEventSediment(TerrainEventAccess &, int, int) const;
 
 /*!
 \brief Stabilize a given grid vertex with the use of CheckBedrockFlowRelative() function.

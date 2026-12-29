@@ -1,8 +1,8 @@
 # Run the focused C++ regression tests with: make -C tests
 sources := ../Code/Source/desert.cpp ../Code/Source/desert-flow.cpp ../Code/Source/desert-simulation.cpp
 
-.PHONY: test
-test:
+.PHONY: test transport-event
+test: transport-event
 	@set -eu; \
 	out=$$(mktemp -d); \
 	trap 'rm -rf -- "$$out"' EXIT; \
@@ -26,3 +26,12 @@ test:
 		saltation.cpp $(sources) $(LDFLAGS) -Wl,--wrap=rand $(LDLIBS) -o "$$out/saltation"; \
 	"$$out/saltation"; \
 	printf '%s\n' 'PASS: saltation deposits exactly once and conserves sand'
+
+transport-event:
+	@set -eu; \
+	out=$$(mktemp -d); \
+	trap 'rm -rf -- "$$out"' EXIT; \
+	$(CXX) -std=c++14 -fopenmp -I../Code/Include $(CPPFLAGS) $(CXXFLAGS) \
+		transport-event.cpp $(sources) $(LDFLAGS) -Wl,--wrap=rand $(LDLIBS) -o "$$out/transport-event"; \
+	"$$out/transport-event"; \
+	printf '%s\n' 'PASS: whole transport event, local replay, and serial maintenance'
