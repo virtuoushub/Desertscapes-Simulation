@@ -143,7 +143,8 @@ void WrappedDepositAndAbrasion()
 	Fixture dune;
 	dune.SetAbrasionMode(true);
 	dune.Sand(2, 5, grain);
-	const auto result = CompareScripted(dune, {2, 5, reject, 0, accept, reject});
+	// Only the abrasion draw is below 0.2; both draws are below the empty-cell deposition threshold.
+	const auto result = CompareScripted(dune, {2, 5, reject, 0, RAND_MAX / 3, reject});
 	Require(result.outcome == TerrainEventOutcome::Deposited && result.source.x == 2 && result.source.y == 5 && result.destination.x == 2 && result.destination.y == 1 && result.rejectedHops == 0,
 	        "expected the first hop to deposit across the wrap");
 	Require(dune.Sediment(2, 5) == 0.0f && dune.Sediment(2, 1) == grain, "expected one debit and one deposit");
@@ -257,26 +258,26 @@ void MatchSerialMaintenance()
 	initial.Rock(1, 1, 3.0f);
 	Fixture legacy = initial;
 	Fixture local = initial;
-	std::vector<Fixture> legacyAfterSteps;
 	// An empty sediment layer gives both RNG policies identical (empty) attempts.
-	// Each five-step block starts with the same process-wide maintenance phase.
+	// This is the first step sequence in the process, so the shared phase starts at zero.
 	legacyDraws.assign(2 * size * size, 0);
-	for (int step = 0; step < 5; ++step)
+	for (int step = 0; step < 4; ++step)
 	{
 		legacyCursor = 0;
 		legacy.SimulationStepMultiThreadAtomic();
 		Require(legacyCursor == legacyDraws.size(), "legacy step did not run one attempt per cell");
-		legacyAfterSteps.push_back(legacy);
+		CompareLayers(legacy, FixtureTerrain(initial));
 	}
-	for (std::uint64_t step = 0; step < 5; ++step)
-	{
-		legacyCursor = 0;
-		local.SimulationStepEventLocal(42, 1, step);
-		Require(legacyCursor == 0, "direct event-local step consumed legacy draws");
-		Require(step < 4 ? local.Bedrock(1, 1) == 3.0f : local.Bedrock(1, 1) < 3.0f,
-		        "event-local control did not maintain bedrock on the fifth step only");
-		CompareLayers(local, FixtureTerrain(legacyAfterSteps[step]));
-	}
+
+	Fixture expected = initial;
+	expected.StabilizeBedrockAll();
+	Require(expected.Bedrock(1, 1) < initial.Bedrock(1, 1), "fixture must have an unstable bedrock peak");
+	legacyCursor = 0;
+	local.SimulationStepEventLocal(42, 1, 17); // RNG step key is independent of maintenance phase.
+	Require(legacyCursor == 0, "direct event-local step consumed legacy draws");
+	Require(local.Bedrock(1, 1) < initial.Bedrock(1, 1), "event-local step did not inherit the legacy maintenance phase");
+	CompareLayers(local, FixtureTerrain(expected));
+	CompareLayers(legacy, FixtureTerrain(initial));
 }
 } // namespace
 
