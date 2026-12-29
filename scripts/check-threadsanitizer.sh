@@ -36,7 +36,7 @@ probe_result() {
     local log=$1 rc=$2
     [[ $rc == 0 ]] &&
         grep -Fxq 'Tool was started and is using the OMPT interface.' "$log" &&
-        grep -Fxq "$archer_marker" "$log" &&
+        grep -Fq "$archer_marker" "$log" &&
         no_tsan_diagnostic "$log" || return 2
 }
 
@@ -73,7 +73,8 @@ if [[ ${1:-} == --self-test ]]; then
     result=0
     simulation_result "$out/registration.log" 0 --ordered-batches || result=$?
     [[ $result == 2 ]] # Generic OMPT registration does not identify Archer.
-    printf '%s\n' 'Archer detected OpenMP application with TSan, supplying OpenMP synchronization semantics' \
+    # LLVM 18 can print the Archer diagnostic on libomp's unfinished search line.
+    printf '%s\n' 'Searching for ompt_start_tool in /usr/lib/llvm-18/lib/libarcher.so... Archer detected OpenMP application with TSan, supplying OpenMP synchronization semantics' \
         >> "$out/registration.log"
     simulation_result "$out/registration.log" 0 --ordered-batches
     probe_result "$out/registration.log" 0
