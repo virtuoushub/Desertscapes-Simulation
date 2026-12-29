@@ -480,6 +480,35 @@ void FullStepsMatchDirectSerialAndMaintenance()
 		}
 	}
 }
+
+void FifthStepMaintenanceFollowsAbrasion()
+{
+	Fixture initial;
+	initial.SetAbrasionMode(true);
+	initial.Rock(3, 3, 2.6f);
+	initial.Sand(3, 2);
+
+	// This identity starts at (3,2) and abrades (3,3) below its repose
+	// threshold. Maintenance beforehand would instead move positive rock
+	// to its neighbors. Each run starts in the same process-wide phase.
+	constexpr std::uint64_t seed = 2170;
+	Fixture early = initial;
+	early.StabilizeBedrockAll();
+	Require(early.Bedrock(2, 3) > 0.0f, "the unstable peak should spread rock if maintained before transport");
+	Fixture clock;
+	Fixture direct = initial;
+	for (int i = 0; i < 4; ++i)
+		clock.EndSimulationStep();
+	direct.SimulationStepEventLocal(seed, 1, 4);
+	Require(direct.Bedrock(3, 3) < 2.5f && direct.Bedrock(2, 3) <= 0.0f,
+	        "the direct fifth step must abrade the peak before it can spread rock");
+
+	Fixture ordered = initial;
+	for (int i = 0; i < 4; ++i)
+		clock.EndSimulationStep();
+	ordered.SimulationStepOrderedBatches(seed, 1, 4);
+	ScratchTerrain(direct).Compare(ordered);
+}
 } // namespace
 
 int main()
@@ -494,4 +523,6 @@ int main()
 	FailedReplayLeavesEarlierEventsCommitted();
 	EventLocalResultsMatchAcrossWorkerCounts();
 	FullStepsMatchDirectSerialAndMaintenance();
+	FifthStepMaintenanceFollowsAbrasion();
+	std::puts("PASS: ordered terrain fixtures completed (including post-read worker overlap)");
 }

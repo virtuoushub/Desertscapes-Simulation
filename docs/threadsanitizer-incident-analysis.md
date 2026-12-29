@@ -55,7 +55,7 @@ The control loop is: **reviewer → command/harness → compiler and runner → 
 
 ## Rerun the check
 
-The original incident predates the serial transport safeguard (`Desertscapes-Simulation-n3p`). The rerun harness still checks that Archer initializes with a separate two-thread OpenMP smoke test, but the default simulation step now runs transport on its caller. A clean simulation probe therefore covers the exercised serial path only; it does not validate concurrent terrain updates or qualify a future parallel implementation.
+The original incident predates the serial transport safeguard (`Desertscapes-Simulation-n3p`). The rerun harness still checks that Archer initializes with a separate two-thread OpenMP smoke test, but the default simulation step now runs transport on its caller. A clean simulation probe therefore covers the exercised serial path only; it does not validate concurrent terrain updates. Use the separate [`--ordered-batches` probe](parallel-transport-release-gate.md#qualified-parallel-rerun) to check the opt-in parallel path.
 
 On Linux x86-64, use Bash, GNU coreutils, and Clang 18 with its ThreadSanitizer runtime and matching LLVM OpenMP and Archer. On Ubuntu 24.04 these are provided by `clang-18`, `libclang-rt-18-dev`, and `libomp-18-dev` with its runtime dependencies. The script does not install packages or change host security settings. `TSAN_CXX` overrides `clang++-18`; `TSAN_LLVM_LIBDIR` overrides `/usr/lib/llvm-18/lib` (for example, to use locally extracted packages).
 

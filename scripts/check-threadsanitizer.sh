@@ -38,9 +38,22 @@ probe_result() {
     return 2
 }
 
-if (( $# > 1 )) || [[ ${1:-} != '' && ${1:-} != --self-test ]]; then
-    inconclusive 'usage: bash scripts/check-threadsanitizer.sh [--self-test]'
-fi
+ordered_marker='PASS: ordered terrain fixtures completed (including post-read worker overlap)'
+
+simulation_result() {
+    local log=$1 rc=$2 mode=$3 result=0
+    probe_result "$log" "$rc" || result=$?
+    if [[ $result == 0 && $mode == --ordered-batches ]] && ! grep -Fxq "$ordered_marker" "$log"; then
+        return 2
+    fi
+    return "$result"
+}
+
+case ${1:-} in
+    '' | --self-test | --ordered-batches) mode=${1:-} ;;
+    *) inconclusive 'usage: bash scripts/check-threadsanitizer.sh [--self-test|--ordered-batches]' ;;
+esac
+(( $# <= 1 )) || inconclusive 'usage: bash scripts/check-threadsanitizer.sh [--self-test|--ordered-batches]'
 out=$(mktemp -d "${TMPDIR:-/tmp}/desert-tsan.XXXXXX")
 printf 'Evidence: %s\n' "$out"
 
@@ -59,8 +72,14 @@ if [[ ${1:-} == --self-test ]]; then
     done
     printf 'WARNING: ThreadSanitizer: data race\n' >> "$out/failed.log"
     result=0
-    probe_result "$out/failed.log" 99 || result=$?
-    [[ $result == 1 ]]
+    simulation_result "$out/failed.log" 99 --ordered-batches || result=$?
+    [[ $result == 1 ]] # A reported race remains a failure even without a completion marker.
+    printf '%s\n' 'Tool was started and is using the OMPT interface.' > "$out/ordered.log"
+    result=0
+    simulation_result "$out/ordered.log" 0 --ordered-batches || result=$?
+    [[ $result == 2 ]] # Archer registration alone does not prove overlap.
+    printf '%s\n' "$ordered_marker" >> "$out/ordered.log"
+    simulation_result "$out/ordered.log" 0 --ordered-batches
     capture timed-out timeout -k 1 0.1 sleep 5
     [[ $status == 124 && $(<"$out/timed-out.status") == 124 ]]
     result=0
@@ -87,11 +106,12 @@ export OMP_DYNAMIC=false OMP_THREAD_LIMIT=8
     git status --short
     uname -srmo
     "$cxx" --version
-    sha256sum "$llvm_lib/libomp.so" "$llvm_lib/libarcher.so" "$script"
+    printf 'Mode: %s\n' "${mode:-serial}"
+    sha256sum "$llvm_lib/libomp.so" "$llvm_lib/libarcher.so" "$script" tests/ordered-terrain-batches.cpp
     printf 'TSAN_OPTIONS=%s\nOMP_TOOL=%s\nOMP_TOOL_LIBRARIES=%s\nOMP_TOOL_VERBOSE_INIT=%s\nOMP_DYNAMIC=%s\nOMP_THREAD_LIMIT=%s\n' \
         "$TSAN_OPTIONS" "$OMP_TOOL" "$OMP_TOOL_LIBRARIES" "$OMP_TOOL_VERBOSE_INIT" "$OMP_DYNAMIC" "$OMP_THREAD_LIMIT"
 } > "$out/metadata.txt"
-git diff --binary HEAD -- Code "$script" > "$out/source.patch"
+git diff --binary HEAD -- Code tests/ordered-terrain-batches.cpp "$script" > "$out/source.patch"
 
 cat > "$out/empty.cpp" <<'CPP'
 int main() { return 0; }
@@ -116,7 +136,8 @@ int main() {
 CPP
 
 flags=(-std=c++14 -O1 -g -fsanitize=thread -no-pie)
-openmp=(-fopenmp -idirafter "$llvm_lib/clang/18/include" -L"$llvm_lib" -Wl,-rpath,"$llvm_lib")
+resource_dir=$("$cxx" -print-resource-dir)
+openmp=(-fopenmp -idirafter "$llvm_lib/clang/${resource_dir##*/}/include" -L"$llvm_lib" "-Wl,-rpath,$llvm_lib")
 capture build-empty timeout -k 5 120 "$cxx" "${flags[@]}" "$out/empty.cpp" -o "$out/empty"
 [[ $status == 0 ]] || inconclusive 'empty smoke build failed'
 for i in 1 2 3; do
@@ -133,17 +154,25 @@ for i in 1 2 3; do
     probe_result "$out/openmp-$i.log" "$status" || inconclusive "OpenMP/Archer smoke run $i failed"
 done
 
+probe_source="$out/simulation.cpp"
+if [[ $mode == --ordered-batches ]]; then
+    probe_source=tests/ordered-terrain-batches.cpp
+fi
 capture build-simulation timeout -k 5 120 "$cxx" "${flags[@]}" "${openmp[@]}" -ICode/Include \
-    "$out/simulation.cpp" Code/Source/desert.cpp Code/Source/desert-flow.cpp Code/Source/desert-simulation.cpp -o "$out/simulation"
+    "$probe_source" Code/Source/desert.cpp Code/Source/desert-flow.cpp Code/Source/desert-simulation.cpp -o "$out/simulation"
 [[ $status == 0 ]] || inconclusive 'simulation probe build failed'
 for i in 1 2 3 4 5; do
     capture "simulation-$i" timeout -k 2 20 "$out/simulation"
     result=0
-    probe_result "$out/simulation-$i.log" "$status" || result=$?
+    simulation_result "$out/simulation-$i.log" "$status" "$mode" || result=$?
     case $result in
         0) ;;
         1) printf 'Race reported in simulation run %s\n' "$i"; exit 1 ;;
         *) inconclusive "simulation run $i did not complete a qualified check" ;;
     esac
 done
-printf 'No race reported in 5 simulation runs\n'
+if [[ $mode == --ordered-batches ]]; then
+    printf 'No race reported in 5 ordered-batch runs with verified post-read worker overlap\n'
+else
+    printf 'No race reported in 5 serial simulation runs (not evidence for parallel transport)\n'
+fi
