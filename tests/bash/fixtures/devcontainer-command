@@ -47,6 +47,24 @@ case $name in
         mkdir -p -- "$GOBIN"
         cp -- "$SANDBOX/bin/git" "$GOBIN/shfmt"
         ;;
+    mise)
+        [[ $PWD == "$CHECKOUT" ]]
+        if [[ $* == 'install --locked' ]]; then
+            exit "${MISE_INSTALL_EXIT:-0}"
+        fi
+        [[ $MISE_OFFLINE == 1 && $MISE_AUTO_INSTALL == 0 && $MISE_LOCKED == 1 ]]
+        case $1 in
+            which)
+                [[ $2 != "${MISE_MISSING_TOOL:-}" ]]
+                printf '%s/bin/%s\n' "$SANDBOX" "$2"
+                ;;
+            exec)
+                shift 2
+                exec "$@"
+                ;;
+            *) exit 1 ;;
+        esac
+        ;;
     make)
         if [[ $* == '-C G++' ]]; then
             [[ $PWD == "$CHECKOUT" && -d G++ ]]

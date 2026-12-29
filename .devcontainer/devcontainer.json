@@ -1,7 +1,8 @@
 {
 	"build": { "dockerfile": "Containerfile" },
-	"postCreateCommand": ["make", "-C", "G++"],
-	"postStartCommand": ["bash", ".devcontainer/doctor.sh"],
+	"remoteUser": "vscode",
+	"postCreateCommand": ["bash", ".devcontainer/post-create.sh"],
+	"postStartCommand": ["bash", ".devcontainer/doctor.sh", "--with-mise"],
 	"customizations": {
 		"vscode": {
 			"extensions": [

@@ -11,9 +11,10 @@ setup() {
     export TMPDIR="$SANDBOX/tmp"
     mkdir -p "$SANDBOX/bin" "$CHECKOUT/.devcontainer" "$CHECKOUT/G++" "$HOME" "$TMPDIR"
     cp "$source_dir/"{bootstrap,doctor}.sh "$CHECKOUT/.devcontainer/"
+    cp "$source_dir/post-create.sh" "$CHECKOUT/.devcontainer/"
     printf '%s\n' 'echo install-beads >> "$COMMAND_LOG"' > "$CHECKOUT/.devcontainer/install-beads.sh"
     for command in sudo curl dpkg install apt-cache apt-get go make git gh g++ \
-        shellcheck bats bear clang-format clang-tidy cppcheck python3 git-clang-format; do
+        shellcheck bats bear clang-format clang-tidy cppcheck python3 git-clang-format mise node pi rg fd; do
         cp "$BATS_TEST_DIRNAME/fixtures/devcontainer-command" "$SANDBOX/bin/$command"
         chmod +x "$SANDBOX/bin/$command"
     done
@@ -29,6 +30,18 @@ teardown() {
     rm -rf -- "$SANDBOX"
 }
 
+@test "creation installs locked mise tools from the checkout before building" {
+    run bash "$CHECKOUT/.devcontainer/post-create.sh"
+    [ "$status" -eq 0 ]
+    [ "$(<"$COMMAND_LOG")" = $'mise install --locked\nmake -C G++' ]
+}
+
+@test "creation does not build after a locked install fails" {
+    run env MISE_INSTALL_EXIT=7 bash "$CHECKOUT/.devcontainer/post-create.sh"
+    [ "$status" -eq 7 ]
+    [ ! -e "$SANDBOX/built" ]
+}
+
 @test "unit: doctor names a missing tool and still runs the OpenMP probe" {
     ln -s "$SANDBOX/bin/git" "$SANDBOX/bin/shfmt"
     run env MISSING_TOOL=clang-tidy bash "$CHECKOUT/.devcontainer/doctor.sh"
@@ -36,6 +49,23 @@ teardown() {
     [[ $output == *'FAIL: clang-tidy is missing or cannot run.'* ]]
     [[ $output == *'OK: 64-bit C++14 and OpenMP compile, link and run.'* ]]
     [[ $output != *'extra version line'* ]]
+}
+
+@test "doctor checks the mise-managed tools without installing anything" {
+    ln -s "$SANDBOX/bin/git" "$SANDBOX/bin/shfmt"
+    run bash "$CHECKOUT/.devcontainer/doctor.sh" --with-mise
+    [ "$status" -eq 0 ]
+    for tool in node pi rg fd; do
+        [[ $output == *"OK: $tool (mise): fixture $tool"* ]]
+    done
+}
+
+@test "doctor rejects a missing managed tool even if a system copy exists" {
+    ln -s "$SANDBOX/bin/git" "$SANDBOX/bin/shfmt"
+    run env MISE_MISSING_TOOL=pi bash "$CHECKOUT/.devcontainer/doctor.sh" --with-mise
+    [ "$status" -eq 1 ]
+    [[ $output == *'FAIL: mise-managed pi is missing or cannot run.'* ]]
+    [[ $output == *'OK: 64-bit C++14 and OpenMP compile, link and run.'* ]]
 }
 
 @test "unit: doctor rejects a probe that compiles but fails at runtime" {

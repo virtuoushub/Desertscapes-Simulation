@@ -2,6 +2,11 @@
 # Offline startup check. No sudo, package changes, or GitHub login required.
 set -euo pipefail
 
+if (($# > 1)) || [[ $# == 1 && $1 != --with-mise ]]; then
+    printf 'Usage: bash %s [--with-mise]\n' "$0" >&2
+    exit 2
+fi
+
 export PATH="$HOME/.local/bin:$PATH"
 failed=0
 for tool in git gh make g++ shellcheck shfmt bats bear clang-format clang-tidy cppcheck python3; do
@@ -34,6 +39,24 @@ CPP
     else
         echo 'FAIL: C++14/OpenMP toolchain check failed.' >&2
         failed=1
+    fi
+fi
+
+if [[ ${1:-} == --with-mise ]]; then
+    cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+    export MISE_OFFLINE=1 MISE_AUTO_INSTALL=0 MISE_LOCKED=1
+    if ! command -v mise > /dev/null; then
+        echo 'FAIL: mise is missing. Rebuild the devcontainer or install mise.' >&2
+        failed=1
+    else
+        for tool in node pi rg fd; do
+            if binary=$(mise which "$tool" 2>/dev/null) && version=$(mise exec -- "$binary" --version 2>/dev/null); then
+                printf 'OK: %s (mise): %s\n' "$tool" "${version%%$'\n'*}"
+            else
+                printf 'FAIL: mise-managed %s is missing or cannot run. Run mise install --locked.\n' "$tool" >&2
+                failed=1
+            fi
+        done
     fi
 fi
 

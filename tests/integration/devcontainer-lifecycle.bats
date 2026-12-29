@@ -5,7 +5,7 @@ setup() {
     sandbox=$(mktemp -d)
     workspace="$sandbox/workspace"
     mkdir -p "$workspace"
-    cp -r "$root/"{.devcontainer,.python-version,G++,Code} "$workspace/"
+    cp -r "$root/"{.devcontainer,.python-version,mise.toml,mise.lock,G++,Code} "$workspace/"
     mkdir -p "$workspace/scripts"
     cp -r "$root/scripts/obj-verification" "$workspace/scripts/"
     rm -rf -- "$workspace/G++/Out"
@@ -29,6 +29,11 @@ teardown() {
     grep -F 'OK: 64-bit C++14 and OpenMP compile, link and run.' "$sandbox/create.log"
     container=$(jq -er .containerId "$sandbox/create.json")
 
+    "${cli[@]}" exec --workspace-folder "$workspace" mise lock --check
+    "${cli[@]}" exec --workspace-folder "$workspace" node -e 'if (!process.release.lts) process.exit(1)'
+    "${cli[@]}" exec --workspace-folder "$workspace" pi --version
+    "${cli[@]}" exec --workspace-folder "$workspace" rg --version
+    "${cli[@]}" exec --workspace-folder "$workspace" fd --version
     "${cli[@]}" exec --workspace-folder "$workspace" bd --version
     "${cli[@]}" exec --workspace-folder "$workspace" uvx --version
     "${cli[@]}" exec --workspace-folder "$workspace" uv run --no-project python -c \
@@ -43,6 +48,9 @@ teardown() {
     [ "$(jq -er .containerId "$sandbox/restart.json")" = "$container" ]
     grep -F 'Running the postStartCommand from devcontainer.json' "$sandbox/restart.log"
     grep -F 'OK: 64-bit C++14 and OpenMP compile, link and run.' "$sandbox/restart.log"
+    for tool in node pi rg fd; do
+        grep -F "OK: $tool (mise):" "$sandbox/restart.log"
+    done
     if grep -F 'Running the postCreateCommand' "$sandbox/restart.log"; then
         echo 'postCreateCommand must not rerun on restart' >&2
         return 1

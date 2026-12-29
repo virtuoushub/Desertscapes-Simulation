@@ -2,6 +2,10 @@
 FROM mcr.microsoft.com/devcontainers/base:resolute
 
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/jdx/mise:2026.12.21@sha256:8eef8038d0896623077a810dd6bfd9cf8056a7534f672d5569565f6ab3d3d9da /usr/local/bin/mise /usr/local/bin/mise
+
+# Workspace tools are installed by postCreateCommand, not into the image.
+ENV PATH="/home/vscode/.local/share/mise/shims:${PATH}"
 
 # The remote smoke runner uses the Codespaces-managed SSH connection.
 RUN --mount=type=bind,source=install-sshd.sh,target=/tmp/install-sshd.sh ["bash", "/tmp/install-sshd.sh"]
