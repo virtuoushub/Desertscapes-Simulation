@@ -28,11 +28,12 @@ int DuneSediment::CheckSedimentFlowRelative(const Vector2i& p, float tanThreshol
 		Vector2i b = Next(p.x, p.y, i);
 		if (b.x < 0 || b.x >= nx || b.y < 0 || b.y >= ny)
 			continue;
-		float step = zp - Height(b.x, b.y);
-		if (step > 0.0 && (step / cellSize * length8[i]) > tanThresholdAngle)
+		const float step = zp - Height(b.x, b.y);
+		const float unitSlope = step / length8[i];
+		if (step > 0.0f && unitSlope / cellSize > tanThresholdAngle)
 		{
 			nei[n] = b;
-			nslope[n] = step / length8[i];
+			nslope[n] = unitSlope;
 			slopesum += nslope[n];
 			n++;
 		}
@@ -60,11 +61,12 @@ int DuneSediment::CheckBedrockFlowRelative(const Vector2i& p, float tanThreshold
 		Vector2i b = Next(p.x, p.y, i);
 		if (b.x < 0 || b.x >= nx || b.y < 0 || b.y >= ny)
 			continue;
-		float step = zp - Bedrock(b.x, b.y);
-		if (step > 0.0 && (step / cellSize * length8[i]) > tanThresholdAngle)
+		const float step = zp - Bedrock(b.x, b.y);
+		const float unitSlope = step / length8[i];
+		if (step > 0.0f && unitSlope / cellSize > tanThresholdAngle)
 		{
 			nei[n] = b;
-			nslope[n] = step / length8[i];
+			nslope[n] = unitSlope;
 			slopesum += nslope[n];
 			n++;
 		}
