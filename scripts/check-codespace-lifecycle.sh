@@ -21,21 +21,58 @@ binary=$3
 from=$(date -u -d "@$since" +%Y-%m-%dT%H:%M:%S)
 
 if ! LC_ALL=C awk -v from="$from" -v restart="$restart" '
-    BEGIN { if (restart) stage = 2 }
-    /^[0-9][0-9][0-9][0-9]-/ { recent = (substr($0, 1, 10) "T" substr($0, 12, 8)) >= from }
-    !recent { next }
-    /Running the postCreateCommand from devcontainer.json/ { if (restart) { stage = 0; exit 1 }; stage = 1; next }
-    stage == 1 && /Linking Desertscape/ { stage = 2; next }
-    /Running the postStartCommand from devcontainer.json/ { stage = stage == 2 ? 3 : 0; next }
-    stage == 3 && /OK: 64-bit C\+\+14 and OpenMP compile, link and run\./ { stage = 4; next }
-    stage == 4 && /Outcome: success/ { stage = 5; next }
-    /failed with exit code/ { stage = 0 }
-    END { exit(stage == 5 ? 0 : 1) }
+    # Never inherit freshness from the previous line. Codespaces uses UTC and CRLF.
+    /^[[:space:]]*$/ { next }
+    stage == "passed" && /^=+\r?$/ { next }
+    {
+        # Compare UTC timestamps including fractional seconds, without the Z suffix.
+        stamp = substr($0, 1, 10) "T" substr($0, 12, index($0, "Z") - 12)
+        if (!sub(/^[0-9][0-9][0-9][0-9]-[01][0-9]-[0-3][0-9][ T][0-2][0-9]:[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z: /, "") || stamp < from) {
+            stage = ""
+            next
+        }
+        sub(/\r$/, "")
+    }
+    # Only another up supersedes a completed run. Any postCreate rules out restart.
+    /^(\$[[:space:]]+)?devcontainer[[:space:]]+up([[:space:]]|$)/ {
+        from = stamp  # Even a fresh check cannot predate this invocation.
+        stage = restart ? "start" : "create"
+        delete tools
+        next
+    }
+    /^Running the postCreateCommand from devcontainer[.]json/ {
+        if (restart) { stage = ""; exit }
+        stage = stage == "create" ? "link" : ""
+        next
+    }
+    stage == "passed" { next }
+    # Polling may see the outcome before exit. Other commands share the exit marker.
+    /^devcontainer process exited/ {
+        stage = stage == "exit" && $0 == "devcontainer process exited with exit code 0" ? "passed" : ""
+        next
+    }
+    /^(\$[[:space:]]+)?devcontainer([[:space:]]|$)/ { stage = ""; next }
+    /^FAIL:|failed with exit code/ { stage = ""; next }
+    stage == "link" && $0 == "Linking Desertscape" { stage = "start"; next }
+    /^Running the postStartCommand from devcontainer[.]json/ {
+        stage = stage == "start" ? "probe" : ""
+        next
+    }
+    $0 == "OK: 64-bit C++14 and OpenMP compile, link and run." {
+        stage = stage == "probe" ? "tools" : ""
+        next
+    }
+    stage == "tools" && /^OK: (node|pi|rg|fd) \(mise\): [^[:space:]]/ { tools[$2] = 1; next }
+    /^Outcome:/ {
+        managed = tools["node"] && tools["pi"] && tools["rg"] && tools["fd"]
+        stage = stage == "tools" && managed && /^Outcome: success([[:space:]]|$)/ ? "exit" : ""
+    }
+    END { exit(stage == "passed" ? 0 : 1) }
 ' "$log"; then
 	if ((restart)); then
-		echo 'No successful restart evidence: need postStart and Doctor success without postCreate.' >&2
+		echo 'No successful restart evidence: need postStart and managed Doctor without postCreate in one successful devcontainer up with exit code 0.' >&2
 	else
-		echo 'No successful clean lifecycle run found: need postCreate, a link, postStart, Doctor success, and a successful outcome.' >&2
+		echo 'No successful clean lifecycle run found: need postCreate, a link, postStart and managed Doctor in one successful devcontainer up with exit code 0.' >&2
 	fi
 	exit 1
 fi
