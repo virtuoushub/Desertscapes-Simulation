@@ -8,7 +8,7 @@ setup() {
     since=$(date -u -d '2026-12-29 00:13:00' +%s)
     touch -d '2026-12-29 00:13:42 UTC' "$binary"
     chmod +x "$binary"
-    modified=$(stat -c %Y "$binary")
+    before=$(bash "$verifier" snapshot "$binary")
     printf '%s\n' \
         '2026-12-29 00:13:41.500Z: $ devcontainer up --workspace-folder /workspace' \
         '2026-12-29 00:13:42.000Z: Running the postCreateCommand from devcontainer.json...' \
@@ -32,7 +32,7 @@ reject_both() {
     run bash "$verifier" "$since" "$sandbox/bad.log" "$binary"
     [ "$status" -eq 1 ]
     grep -vE 'postCreateCommand|Linking Desertscape' "$sandbox/bad.log" > "$sandbox/restart.log"
-    run bash "$verifier" "$since" "$sandbox/restart.log" "$binary" restart "$modified"
+    run bash "$verifier" "$since" "$sandbox/restart.log" "$binary" restart "$before"
     [ "$status" -eq 1 ]
 }
 
@@ -63,13 +63,87 @@ reject_both() {
 
 @test "restart runs Doctor without postCreate or a new executable" {
     grep -vE 'postCreateCommand|Linking Desertscape' "$log" > "$sandbox/restart.log"
-    run bash "$verifier" "$since" "$sandbox/restart.log" "$binary" restart "$modified"
+    run bash "$verifier" "$since" "$sandbox/restart.log" "$binary" restart "$before"
     [ "$status" -eq 0 ]
     [[ $output == *'PASS: restart ran Doctor'* ]]
 }
 
+@test "restart rejects different bytes written in place with the original mtime" {
+    grep -vE 'postCreateCommand|Linking Desertscape' "$log" > "$sandbox/restart.log"
+    touch -r "$binary" "$sandbox/time"
+    printf 'changed' > "$binary"
+    touch -r "$sandbox/time" "$binary"
+    run bash "$verifier" "$since" "$sandbox/restart.log" "$binary" restart "$before"
+    [ "$status" -eq 1 ]
+    [[ $output == *'executable changed'* ]]
+}
+
+@test "restart rejects a byte-identical replacement with the original mtime" {
+    grep -vE 'postCreateCommand|Linking Desertscape' "$log" > "$sandbox/restart.log"
+    cp -fp "$binary" "$sandbox/replacement"
+    mv -f "$sandbox/replacement" "$binary"
+    run bash "$verifier" "$since" "$sandbox/restart.log" "$binary" restart "$before"
+    [ "$status" -eq 1 ]
+    [[ $output == *'executable changed'* ]]
+}
+
+@test "unlink and recreate is a replacement even if the inode is immediately reused" {
+    grep -vE 'postCreateCommand|Linking Desertscape' "$log" > "$sandbox/restart.log"
+    cp -fp "$binary" "$sandbox/saved"
+    rm -f "$binary"
+    cp -fp "$sandbox/saved" "$binary"
+    run bash "$verifier" "$since" "$sandbox/restart.log" "$binary" restart "$before"
+    [ "$status" -eq 1 ]
+    [[ $output == *'executable changed'* ]]
+}
+
+@test "unavailable birth time cannot establish file identity" {
+    mkdir -p "$sandbox/bin"
+    printf '%s\n' '#!/bin/bash' 'printf "dev=1:ino=2:mtime=123:born=-\\n"' > "$sandbox/bin/stat"
+    chmod +x "$sandbox/bin/stat"
+    run env PATH="$sandbox/bin:$PATH" bash "$verifier" snapshot "$binary"
+    [ "$status" -eq 2 ]
+    [[ $output == *'Inconclusive'* ]]
+}
+
+@test "creation rejects a directory even when it has execute permission" {
+    run bash "$verifier" "$since" "$log" "$sandbox"
+    [ "$status" -eq 1 ]
+    [[ $output == *'regular executable'* ]]
+}
+
+@test "snapshot and restart require a regular executable at the path" {
+    grep -vE 'postCreateCommand|Linking Desertscape' "$log" > "$sandbox/restart.log"
+    mv -f "$binary" "$sandbox/original"
+    touch "$sandbox/plain"
+    ln -s "$sandbox/original" "$binary"
+    for target in "$sandbox/missing" "$sandbox/plain" "$sandbox" "$binary"; do
+        run bash "$verifier" snapshot "$target"
+        [ "$status" -eq 1 ]
+        run bash "$verifier" "$since" "$sandbox/restart.log" "$target" restart "$before"
+        [ "$status" -eq 1 ]
+        [[ $output == *'regular executable'* ]]
+    done
+}
+
+@test "a changed device makes restart identity inconclusive" {
+    grep -vE 'postCreateCommand|Linking Desertscape' "$log" > "$sandbox/restart.log"
+    run bash "$verifier" "$since" "$sandbox/restart.log" "$binary" restart "dev=9${before#dev=}"
+    [ "$status" -eq 2 ]
+    [[ $output == *'Inconclusive'* ]]
+}
+
+@test "a malformed, truncated or reordered restart token is not evidence" {
+    grep -vE 'postCreateCommand|Linking Desertscape' "$log" > "$sandbox/restart.log"
+    IFS=: read -r device inode mtime born digest <<< "$before"
+    for bad in "$before;true" "${before%?}" "$inode:$device:$mtime:$born:$digest" "$mtime"; do
+        run bash "$verifier" "$since" "$sandbox/restart.log" "$binary" restart "$bad"
+        [ "$status" -eq 2 ]
+    done
+}
+
 @test "restart rejects a rerun of postCreate" {
-    run bash "$verifier" "$since" "$log" "$binary" restart "$modified"
+    run bash "$verifier" "$since" "$log" "$binary" restart "$before"
     [ "$status" -eq 1 ]
 }
 

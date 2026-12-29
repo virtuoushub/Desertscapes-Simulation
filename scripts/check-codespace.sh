@@ -47,8 +47,13 @@ wait_for() {
         state=$(gh api "user/codespaces/$name" --jq '.state')
         elapsed=$((SECONDS - start))
         printf '%s UTC %s: %s (observed wait %ss)\n' "$(date -u +%H:%M:%S)" "$name" "$state" "$elapsed"
-        if [[ $state == "$target" ]] && { (( $# == 0 )) || "$@"; }; then
-            return 0
+        if [[ $state == "$target" ]]; then
+            if (( $# == 0 )) || "$@"; then
+                return 0
+            elif (( $? == 2 )); then
+                # Invalid arguments or incomparable identity cannot be fixed by polling.
+                return 2
+            fi
         fi
         case $state in
             Failed | Unavailable | Archived | Deleted | '') return 1 ;;
@@ -69,13 +74,22 @@ if [[ $rebuild == true ]]; then
     [[ $since =~ ^[1-9][0-9]{0,11}$ ]]
     gh codespace rebuild -c "$name" --full
     wait_for Available verify_lifecycle create
-    snapshot=$("${ssh_command[@]}" "$remote_root && stat -c %Y G++/Out/Desertscape && date -u +%s")
-    [[ $snapshot =~ ^([1-9][0-9]{0,11})$'\n'([1-9][0-9]{0,11})$ ]]
-    modified=${BASH_REMATCH[1]} since=${BASH_REMATCH[2]}
+    # Bash command substitution drops NULs and trailing newlines. Make NULs
+    # invalid and append a sentinel so the two-line response must match exactly.
+    snapshot=$("${ssh_command[@]}" "$remote_root && bash -s -- snapshot G++/Out/Desertscape && date -u +since=%s:end" \
+        < "$verifier" | LC_ALL=C tr '\000' '!' && printf '.')
+    # Validate both lines before stopping the Codespace or interpolating SSH arguments.
+    token='dev=[1-9][0-9]{0,19}:ino=[1-9][0-9]{0,19}:mtime=[1-9][0-9]{0,11}:born=[0-9]{23}:sha256=[0-9a-f]{64}'
+    timestamp='since=([1-9][0-9]{0,11}):end'
+    if [[ ! $snapshot =~ ^($token)$'\n'$timestamp$'\n.'$ ]]; then
+        echo 'Invalid simulator snapshot; refusing to restart.' >&2
+        exit 2
+    fi
+    before=${BASH_REMATCH[1]} since=${BASH_REMATCH[2]}
     gh codespace stop -c "$name"
     wait_for Shutdown
     gh api --method POST "user/codespaces/$name/start" --silent
-    wait_for Available verify_lifecycle restart "$modified"
+    wait_for Available verify_lifecycle restart "$before"
     exit 0
 fi
 if [[ -n $since ]]; then

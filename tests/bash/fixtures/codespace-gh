@@ -1,21 +1,70 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Disturb only the serialized evidence, not the producer or verifier.
+corrupt() {
+    local token=$1 fault=$2 device inode rest
+    IFS=: read -r device inode rest <<< "$token"
+    case $fault in
+        changed-device) printf 'dev=9%s' "${token#dev=}" ;;
+        malformed) printf '%s;false' "$token" ;;
+        truncated) printf '%s' "${token%?}" ;;
+        reordered) printf '%s' "$inode:$device:$rest" ;;
+        '') printf '%s' "$token" ;;
+        *) exit 2 ;;
+    esac
+}
+
 if [[ ${LIFECYCLE_FIXTURE:-0} == 1 ]]; then
-    state_file="${CALLS%/*}/state"
+    cd -- "${CALLS%/*}"
+    binary=G++/Out/Desertscape
+    state_file=state
     case "$*" in
         'api user/codespaces/smoke-space --jq .state')
             if [[ -f $state_file ]]; then cat "$state_file"; else echo Available; fi ;;
         'codespace ssh -c smoke-space -- -o BatchMode=yes '*clean*)
             echo clean >> "$CALLS"; echo 1798503521 ;;
-        'codespace rebuild -c smoke-space --full') echo rebuild >> "$CALLS" ;;
-        'codespace ssh -c smoke-space -- -o BatchMode=yes '*stat*)
-            echo snapshot >> "$CALLS"; printf '1798503700\n1798503800\n' ;;
+        'codespace rebuild -c smoke-space --full')
+            echo rebuild >> "$CALLS"
+            mkdir -p G++/Out
+            printf 'original' > "$binary"
+            chmod +x "$binary" ;;
+        'codespace ssh -c smoke-space -- -o BatchMode=yes cd /workspaces/Desertscapes-Simulation && bash -s -- snapshot G++/Out/Desertscape && date -u +since=%s:end')
+            echo snapshot >> "$CALLS"
+            # Run the exact allowlisted command and stdin script in the sandbox.
+            result=$(bash -c "${8#* && }")
+            case ${SNAPSHOT_FAULT:-} in
+                '') printf '%s\n' "$result" ;;
+                partial-time) printf '%s\n' "${result%?????}" ;;
+                nul) printf '%s\0%s\n' "${result:0:8}" "${result:8}" ;;
+                extra-line) printf '%s\n\n' "$result" ;;
+                *) corrupt "${result%$'\n'*}" "$SNAPSHOT_FAULT"; printf '\n%s\n' "${result##*$'\n'}" ;;
+            esac ;;
         'codespace stop -c smoke-space')
             echo stop >> "$CALLS"; echo Shutdown > "$state_file" ;;
         'api --method POST user/codespaces/smoke-space/start --silent')
-            echo start >> "$CALLS"; echo Available > "$state_file" ;;
-        'codespace ssh -c smoke-space -- -o BatchMode=yes '*' restart 1798503700')
-            echo verify-restart >> "$CALLS"; cat >/dev/null ;;
+            echo start >> "$CALLS"; echo Available > "$state_file"
+            if [[ ${CHANGE:-} == replace* ]]; then
+                cp -fp "$binary" replacement
+                mv -f replacement "$binary"
+            fi
+            if [[ ${CHANGE:-} == *edit ]]; then
+                touch -r "$binary" timestamp
+                printf 'modified' > "$binary"
+                touch -r timestamp "$binary"
+            fi
+            stamp=$(date -u '+%Y-%m-%d %H:%M:%S.000Z:')
+            printf "$stamp %s\n" '$ devcontainer up' 'Running the postStartCommand from devcontainer.json...' \
+                'OK: 64-bit C++14 and OpenMP compile, link and run.' 'OK: node (mise): v22' \
+                'OK: pi (mise): pi' 'OK: rg (mise): rg' 'OK: fd (mise): fd' 'Outcome: success' \
+                'devcontainer process exited with exit code 0' > creation.log ;;
+        'codespace ssh -c smoke-space -- -o BatchMode=yes '*' restart '*)
+            echo verify-restart >> "$CALLS"
+            # Forward the runner arguments without evaluating shell text. Only the log path moves.
+            read -r -a args <<< "${8#*bash -s -- }"
+            [[ ${#args[@]} == 5 && ${args[1]} == /workspaces/.codespaces/.persistedshare/creation.log ]]
+            args[1]=creation.log
+            args[4]=$(corrupt "${args[4]}" "${ARGUMENT_FAULT:-}")
+            bash -s -- "${args[@]}" ;;
         'codespace ssh -c smoke-space -- -o BatchMode=yes '*'bash -s -- 1798503521 '*)
             echo verify-create >> "$CALLS"; cat >/dev/null ;;
         *) printf 'Unexpected gh command: %s\n' "$*" >&2; exit 2 ;;
