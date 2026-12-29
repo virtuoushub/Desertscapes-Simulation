@@ -220,7 +220,7 @@ Hop positions and wind-shadow samples use the field's `(z, x)` world-coordinate 
 
 This file models gravity-driven movement of material when slopes become too steep.
 
-It examines the eight neighboring cells and redistributes material toward lower neighbors when the slope exceeds the material's angle of repose.
+It examines the eight neighboring cells and redistributes material toward lower neighbors when the slope exceeds the material's angle of repose. The slope is the height drop divided by the distance between cell centers, so the same drop is less steep toward a diagonal neighbor than toward a cardinal one.
 
 The main functions are:
 
