@@ -106,6 +106,7 @@ void DuneSediment::StabilizeEventSediment(Terrain &terrain, int i, int j) const
 	Vector2i pts[8];
 	float s[8];
 	int n = 0;
+	terrain.CheckPendingSediment(1);
 	queueToStabilize.push_back(Vector2i(i, j));
 	while (queueToStabilize.empty() == false)
 	{
@@ -130,6 +131,7 @@ void DuneSediment::StabilizeEventSediment(Terrain &terrain, int i, int j) const
 			terrain.Add(TerrainLayer::Sediment, nID, credit);
 
 			// Push neighbour to latter check stabilization
+			terrain.CheckPendingSediment(queueToStabilize.size() + 1);
 			queueToStabilize.push_back(pts[a]);
 		}
 

@@ -2,7 +2,13 @@
 #include "live-terrain-access.h"
 #include "noise.h"
 
+#ifdef _OPENMP
+#include "ordered-terrain-access.h"
+#endif
+
 #include <cmath>
+#include <limits>
+#include <stdexcept>
 
 namespace
 {
@@ -77,6 +83,128 @@ void DuneSediment::SimulationStepEventLocal(std::uint64_t seed, std::uint64_t sc
 		TransportAttempt(terrain, random);
 	}
 	EndSimulationStep();
+}
+
+TerrainBatchStats DuneSediment::SimulationStepOrderedBatches(std::uint64_t seed, std::uint64_t scenario, std::uint64_t step,
+                                                             const TerrainBatchOptions &options)
+{
+	const auto stats = RunOrderedTransport({seed, scenario, step, 0}, std::uint64_t(nx) * ny, options);
+	EndSimulationStep();
+	return stats;
+}
+
+TerrainBatchStats DuneSediment::RunOrderedTransport(const TerrainEventId &first, std::uint64_t attempts,
+                                                    const TerrainBatchOptions &options, TerrainBatchObserver *observer)
+{
+#ifndef _OPENMP
+	(void)first;
+	(void)attempts;
+	(void)options;
+	(void)observer;
+	throw std::runtime_error("ordered terrain batches require an OpenMP build");
+#else
+	using namespace ordered_terrain;
+	if (nx < 2 || nx != ny || nx > std::numeric_limits<int>::max() / nx)
+		throw std::invalid_argument("ordered terrain batches require square terrain with at least two samples per axis");
+	if (options.workers < 1 || options.workers > 64 || options.attemptsPerBatch < 1 || options.attemptsPerBatch > 256 ||
+	    options.maxCellsPerAttempt == 0 || options.maxCellsPerAttempt > 4096 ||
+	    options.maxPendingPerAttempt == 0 || options.maxPendingPerAttempt > 4096)
+		throw std::invalid_argument("ordered terrain batch options exceed supported bounds");
+
+	TerrainBatchStats stats;
+	if (attempts == 0)
+		return stats;
+	Snapshot snapshot(nx * ny, bedrock, sediments);
+	OwnerTerrain owner(snapshot, bedrock, sediments);
+	const auto eventId = [&](std::uint64_t ordinal)
+	{
+		return TerrainEventId{first.seed, first.scenario, first.step, first.attempt + ordinal};
+	};
+	const auto run = [&](TerrainEventAccess &terrain, const TerrainEventId &id)
+	{
+		if (observer)
+			if (auto scripted = observer->ScriptedRandom(id))
+				return RunTransportEvent(terrain, *scripted);
+		EventLocalRandom random(id);
+		return RunTransportEvent(terrain, random);
+	};
+
+	while (stats.attempts < attempts)
+	{
+		const auto start = stats.attempts;
+		const int count = int(std::min(attempts - start, std::uint64_t(options.attemptsPerBatch)));
+		const int requestedTeam = std::min(options.workers, count);
+		int actualTeam = 0;
+		std::vector<Evaluation> evaluated(count);
+
+#pragma omp parallel num_threads(requestedTeam)
+		{
+#pragma omp single
+			actualTeam = omp_get_num_threads();
+			if (requestedTeam == 1 || actualTeam > 1)
+			{
+#pragma omp for schedule(static, 1)
+				for (int i = 0; i < count; ++i)
+				{
+					auto &event = evaluated[i];
+					const auto id = eventId(start + i);
+					SpeculativeTerrain terrain(snapshot, event, options, id, observer);
+					try
+					{
+						event.result = run(terrain, id);
+					}
+					catch (const BudgetExceeded &)
+					{
+						event.overBudget = true;
+					}
+					catch (...)
+					{
+						event.error = std::current_exception();
+					}
+				}
+			}
+		}
+		// All workers have joined. Neither errors nor partial overlays may reach live terrain.
+		if (requestedTeam > 1 && actualTeam < 2)
+			throw std::runtime_error("OpenMP provided only one worker for a multi-worker terrain batch");
+		for (const auto &event : evaluated)
+			if (event.error)
+				std::rethrow_exception(event.error);
+
+		owner.BeginCommit();
+		for (auto &event : evaluated)
+		{
+			const auto id = eventId(stats.attempts);
+			auto disposition = TerrainBatchDisposition::Validated;
+			if (event.overBudget)
+			{
+				++stats.overBudget;
+				disposition = TerrainBatchDisposition::OverBudget;
+			}
+			else if (std::any_of(event.overlay.begin(), event.overlay.end(),
+			                     [&](const auto &entry)
+			                     { return owner.WrittenThisBatch(entry.first); }))
+			{
+				++stats.stale;
+				disposition = TerrainBatchDisposition::Stale;
+			}
+
+			if (disposition == TerrainBatchDisposition::Validated)
+			{
+				for (const auto &entry : event.overlay)
+					if (entry.second.written)
+						owner.Write(entry.first, entry.second.value);
+			}
+			else
+				event.result = run(owner, id);
+
+			++stats.attempts;
+			if (observer)
+				observer->Committed(id, event.result, disposition);
+		}
+	}
+	return stats;
+#endif
 }
 
 /*!
