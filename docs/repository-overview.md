@@ -152,21 +152,20 @@ There is no command-line argument parser or external configuration file. The sce
 
 ### Simulation iteration — `SimulationStepMultiThreadAtomic()`
 
-**[Code/Source/desert-simulation.cpp:20](../Code/Source/desert-simulation.cpp#L20)**
+**[Code/Source/desert-simulation.cpp:17](../Code/Source/desert-simulation.cpp#L17)**
 
-This is the high-level simulation loop.
+This is the high-level simulation loop. It keeps its historical public name, but now runs terrain transport on the calling thread.
 
 Each call:
 
-1. Performs `nx × ny` randomized simulation events.
-2. Uses OpenMP directives to express parallel execution.
-3. Calls `EndSimulationStep()` for periodic maintenance.
+1. Performs `nx × ny` randomized transport attempts serially (65,536 at the default resolution).
+2. Calls `EndSimulationStep()` once after all attempts. It stabilizes bedrock every fifth step when abrasion is enabled.
 
-At the default resolution, one iteration represents 65,536 attempted transport events.
+Serial execution may reduce throughput. This is a temporary safeguard while the shared-grid update rules are reviewed; it does not make simultaneous calls on the same simulation safe.
 
 ### Core algorithm — `SimulationStepWorldSpace()`
 
-**[Code/Source/desert-simulation.cpp:59](../Code/Source/desert-simulation.cpp#L59)**
+**[Code/Source/desert-simulation.cpp:53](../Code/Source/desert-simulation.cpp#L53)**
 
 This is arguably **the most important function in the repository**. It implements an individual sand transport event.
 
@@ -272,8 +271,8 @@ Then build and run using `Ctrl + F5`.
 
 - The Linux build targets C++14.
 - Image writing is bundled through `stb_image_write.h`.
-- The GNU Make build passes `-fopenmp` at compile and link time, enabling the simulation's OpenMP regions. The main simulation step requests eight threads; the OpenMP runtime can limit the team size with `OMP_THREAD_LIMIT`.
-- There is no automated simulation test suite. The checked-in images in [Results/](../Results/) serve as visual references.
+- The GNU Make build still passes `-fopenmp` at compile and link time. The public simulation step does not create an OpenMP team, regardless of runtime thread settings.
+- `make -C tests` runs focused regression tests. The checked-in images in [Results/](../Results/) serve as visual references.
 
 ## 6. Recommended reading path
 
@@ -285,7 +284,7 @@ For a first pass, I would read the following files in this order:
 | 2 | [main.cpp](../Code/Source/main.cpp) | How the four scenarios are configured and executed | 3 min |
 | 3 | [desert.h](../Code/Include/desert.h) | Simulation state, parameters, and public API | 5 min |
 | 4 | [desert.cpp](../Code/Source/desert.cpp#L37) | Terrain initialization and representation | 5 min |
-| 5 | [desert-simulation.cpp](../Code/Source/desert-simulation.cpp#L59) | The central wind-driven transport algorithm | 15 min |
+| 5 | [desert-simulation.cpp](../Code/Source/desert-simulation.cpp#L53) | The central wind-driven transport algorithm | 15 min |
 | 6 | [desert-flow.cpp](../Code/Source/desert-flow.cpp#L83) | How unstable terrain is corrected | 10 min |
 | 7 | [basics.h](../Code/Include/basics.h#L183) | Grid storage, interpolation, gradients, and coordinates | As needed |
 
