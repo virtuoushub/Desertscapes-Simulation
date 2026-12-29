@@ -10,7 +10,6 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include <sys/resource.h>
 
 namespace
 {
@@ -21,6 +20,18 @@ constexpr float low[] = {3, 0.5, 0.5, 2};
 constexpr float high[] = {5, 2, 0.5, 5};
 constexpr float wind[] = {3, 5, 6, 3};
 const char *names[] = {"transverse", "barchan", "yardangs", "nabkha"};
+
+// Linux ru_maxrss can include the Python launcher before exec. VmHWM belongs to this image.
+long PeakRSSKiB()
+{
+	std::ifstream status("/proc/self/status");
+	std::string key;
+	long peak = 0;
+	while (status >> key)
+		if (key == "VmHWM:" && status >> peak && peak > 0)
+			return peak;
+	throw std::runtime_error("missing process high-water mark");
+}
 
 class Trace final : public TerrainBatchObserver
 {
@@ -155,11 +166,8 @@ int main(int argc, char **argv)
 		dune.ExportJPG(std::string(names[s]) + ".jpg");
 		const std::chrono::duration<double> elapsed = (initialized - start) + (Clock::now() - resume);
 		dune.WriteFields(final, false);
-		struct rusage usage{};
-		if (getrusage(RUSAGE_SELF, &usage) != 0)
-			return 1;
 		std::cout << names[s] << ',' << std::setprecision(12) << elapsed.count() << ',' << steps[s] * cells << ','
-		          << total.stale << ',' << total.overBudget << ',' << usage.ru_maxrss << std::endl;
+		          << total.stale << ',' << total.overBudget << ',' << PeakRSSKiB() << std::endl;
 	}
 	initial.close();
 	final.close();
