@@ -135,11 +135,37 @@ class ScriptRandom final : public TerrainEventRandom
 	std::size_t draw = 0;
 };
 
-class ScriptObserver final : public TerrainBatchObserver
+class ResultObserver : public TerrainBatchObserver
+{
+  public:
+	explicit ResultObserver(int expectedTeam) : expectedTeam(expectedTeam)
+	{
+	}
+
+	void AfterFirstRead(const TerrainEventId &, int, int team) const override
+	{
+		Require(team == expectedTeam, "test did not observe the requested team size");
+	}
+
+	void Committed(const TerrainEventId &id, const TerrainEventResult &result, TerrainBatchDisposition disposition) override
+	{
+		Require(id.attempt == results.size(), "events did not commit in attempt order");
+		results.push_back(result);
+		dispositions.push_back(disposition);
+	}
+
+	std::vector<TerrainEventResult> results;
+	std::vector<TerrainBatchDisposition> dispositions;
+
+  private:
+	int expectedTeam;
+};
+
+class ScriptObserver final : public ResultObserver
 {
   public:
 	ScriptObserver(const std::vector<Script> &scripts, bool rendezvous, int expectedTeam)
-	    : scripts(scripts), rendezvous(rendezvous), expectedTeam(expectedTeam)
+	    : ResultObserver(expectedTeam), scripts(scripts), rendezvous(rendezvous)
 	{
 	}
 
@@ -150,7 +176,7 @@ class ScriptObserver final : public TerrainBatchObserver
 
 	void AfterFirstRead(const TerrainEventId &id, int worker, int team) const override
 	{
-		Require(team == expectedTeam, "test did not observe the requested team size");
+		ResultObserver::AfterFirstRead(id, worker, team);
 		if (!rendezvous || id.attempt > 1)
 			return;
 		std::unique_lock<std::mutex> lock(mutex);
@@ -165,20 +191,14 @@ class ScriptObserver final : public TerrainBatchObserver
 
 	void Committed(const TerrainEventId &id, const TerrainEventResult &result, TerrainBatchDisposition disposition) override
 	{
-		Require(id.attempt == results.size(), "events did not commit in attempt order");
 		if (rendezvous && id.attempt == 0)
 			Require(arrived == 2, "commit started before speculative reads overlapped");
-		results.push_back(result);
-		dispositions.push_back(disposition);
+		ResultObserver::Committed(id, result, disposition);
 	}
-
-	std::vector<TerrainEventResult> results;
-	std::vector<TerrainBatchDisposition> dispositions;
 
   private:
 	const std::vector<Script> &scripts;
 	bool rendezvous;
-	int expectedTeam;
 	mutable std::mutex mutex;
 	mutable std::condition_variable ready;
 	mutable int arrived = 0;
@@ -248,7 +268,9 @@ void ReplayWritesInvalidateTheNextAttempt()
 {
 	Fixture dune;
 	dune.Sand(2, 1);
-	const std::vector<Script> scripts{{2, 1}, {2, 2}, {3, 3}};
+	// On replay, the second attempt skips its first landing and reaches a
+	// cell beyond its old lift-gradient footprint.
+	const std::vector<Script> scripts{{2, 1}, {2, 2, {1.0f, 1.0f, 1.0f, 0.0f, 1.0f}}, {3, 4}};
 	ScratchTerrain first(dune);
 	ScratchTerrain oldSecond(dune);
 	ScratchTerrain third(dune);
@@ -263,8 +285,10 @@ void ReplayWritesInvalidateTheNextAttempt()
 	first.writes.clear();
 	ScriptRandom replay(scripts[1]);
 	dune.RunTransportEvent(first, replay);
-	const Cell deposit{TerrainLayer::Sediment, dune.ToIndex1D(2, 3)};
-	Require(oldSecond.writes.empty() && first.writes.count(deposit) && third.reads.count(deposit),
+	const Cell deposit{TerrainLayer::Sediment, dune.ToIndex1D(2, 4)};
+	Require(!oldSecond.reads.count(deposit) && !oldSecond.writes.count(deposit),
+	        "replay deposit was already in the old speculative footprint");
+	Require(first.writes.count(deposit) && third.reads.count(deposit),
 	        "second attempt's replay did not write a new dependency of the third");
 	Require(RunScripts(dune, scripts, {}, true) ==
 	            std::vector<Disposition>{Disposition::Validated, Disposition::Stale, Disposition::Stale},
@@ -392,6 +416,39 @@ void FailedReplayLeavesEarlierEventsCommitted()
 	serial.Compare(dune);
 }
 
+void EventLocalResultsMatchAcrossWorkerCounts()
+{
+	Fixture initial;
+	initial.SetAbrasionMode(true);
+	for (int i = 0; i < size; ++i)
+		for (int j = 0; j < size; ++j)
+			initial.Sand(i, j);
+	ScratchTerrain direct(initial);
+	const TerrainEventId first{42, 1, 7, 0};
+	constexpr int attemptsPerBatch = 13;
+	constexpr int attempts = 8 * attemptsPerBatch;
+	std::vector<TerrainEventResult> expected;
+	for (std::uint64_t attempt = 0; attempt < attempts; ++attempt)
+	{
+		EventLocalRandom random({first.seed, first.scenario, first.step, attempt});
+		expected.push_back(initial.RunTransportEvent(direct, random));
+	}
+	for (int workers : {1, 2, 4})
+	{
+		Fixture batch = initial;
+		TerrainBatchOptions options;
+		options.workers = workers;
+		options.attemptsPerBatch = attemptsPerBatch;
+		ResultObserver observer(workers); // Observe commits without replacing the production RNG.
+		const auto stats = batch.RunOrderedTransport(first, attempts, options, &observer);
+		Require(stats.stale > 0 && stats.attempts == attempts && observer.results.size() == expected.size(),
+		        "fixture must report all event-local results including at least one stale replay");
+		for (std::size_t i = 0; i < expected.size(); ++i)
+			CompareResult(observer.results[i], expected[i]);
+		direct.Compare(batch);
+	}
+}
+
 void FullStepsMatchDirectSerialAndMaintenance()
 {
 	Fixture initial;
@@ -435,5 +492,6 @@ int main()
 	BudgetDiscardRestartsWithoutPartialWrites();
 	StaleStabilizationCycleRunsOutOfWorkBudget();
 	FailedReplayLeavesEarlierEventsCommitted();
+	EventLocalResultsMatchAcrossWorkerCounts();
 	FullStepsMatchDirectSerialAndMaintenance();
 }
