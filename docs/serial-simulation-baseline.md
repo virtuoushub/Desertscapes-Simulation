@@ -32,6 +32,8 @@ The simulator printed `Done 4/4` and exited `0`. Per-scenario times are wall-clo
 - All 25 `bats tests/bash` tests and ShellCheck on the devcontainer and Codespaces scripts passed.
 - These are single-run reference times, not a benchmark distribution or a speedup claim. Successful image decoding does not establish physical fidelity. The serial run does not validate concurrent updates.
 
+The [no-flag output investigation](legacy-output-drift.md) compares this revision with `beafe18`. Both repeated their own JPEGs, but Yardangs and Nabkha differed across revisions. Treat this baseline as a historical control, not a requirement for identical JPEGs.
+
 ## Reproduce locally
 
 Start from a fresh worktree of the tested revision so that `G++/Out/Desertscape` will be built from scratch. Run the checks and then execute outside the checkout:
