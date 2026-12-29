@@ -26,6 +26,12 @@ teardown() {
     grep -q 'bats tests/bash' "$fixture/remote"
 }
 
+@test "opt-in lifecycle smoke cleans, rebuilds, verifies, then stops and starts" {
+    run env LIFECYCLE_FIXTURE=1 bash "$runner" smoke-space --rebuild-and-restart
+    [ "$status" -eq 0 ]
+    [ "$(< "$CALLS")" = $'clean\nrebuild\nverify-create\nsnapshot\nstop\nstart\nverify-restart' ]
+}
+
 @test "terminal failure never opens SSH" {
     run env FIRST_STATE=Failed bash "$runner" smoke-space
     [ "$status" -eq 1 ]

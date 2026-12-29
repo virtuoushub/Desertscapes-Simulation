@@ -3,7 +3,7 @@
 set -euo pipefail
 
 usage() {
-    printf 'Usage: bash %s CODESPACE_NAME [--lifecycle-since EPOCH]\n' "$0" >&2
+    printf 'Usage: bash %s CODESPACE_NAME [--lifecycle-since EPOCH | --rebuild-and-restart]\n' "$0" >&2
     exit 2
 }
 if (( $# == 0 )) || [[ ! $1 =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
@@ -11,7 +11,10 @@ if (( $# == 0 )) || [[ ! $1 =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
 fi
 name=$1
 since=
-if (( $# == 3 )) && [[ $2 == --lifecycle-since && $3 =~ ^[1-9][0-9]{0,11}$ ]]; then
+rebuild=false
+if (( $# == 2 )) && [[ $2 == --rebuild-and-restart ]]; then
+    rebuild=true
+elif (( $# == 3 )) && [[ $2 == --lifecycle-since && $3 =~ ^[1-9][0-9]{0,11}$ ]]; then
     since=$3
 elif (( $# != 1 )); then
     usage
@@ -23,27 +26,61 @@ if [[ ! $wait_seconds =~ ^[1-9][0-9]{0,5}$ || ! $poll_seconds =~ ^[1-9][0-9]{0,5
     exit 2
 fi
 
-start=$SECONDS
-while :; do
-    state=$(gh api "user/codespaces/$name" --jq '.state')
-    elapsed=$((SECONDS - start))
-    printf '%s UTC %s: %s (observed wait %ss)\n' "$(date -u +%H:%M:%S)" "$name" "$state" "$elapsed"
-    case $state in
-        Available) break ;;
-        Failed | Unavailable | Shutdown | Archived | Deleted | '') exit 1 ;;
-    esac
-    remaining=$((wait_seconds - elapsed))
-    if (( remaining <= 0 )); then
-        printf 'Timed out waiting for %s after %ss. Check its Codespaces creation log.\n' "$name" "$elapsed" >&2
-        exit 1
-    fi
-    sleep "$((remaining < poll_seconds ? remaining : poll_seconds))"
-done
+ssh_command=(gh codespace ssh -c "$name" -- -o 'BatchMode=yes')
+remote_root='cd /workspaces/Desertscapes-Simulation'
+verifier="$(dirname -- "${BASH_SOURCE[0]}")/check-codespace-lifecycle.sh"
 
+verify_lifecycle() {
+    local mode=$1 args=
+    if [[ $mode == restart ]]; then
+        args="restart $2"
+    fi
+    "${ssh_command[@]}" \
+        "$remote_root && git log -1 --oneline && bash -s -- $since /workspaces/.codespaces/.persistedshare/creation.log G++/Out/Desertscape $args" < "$verifier"
+}
+
+wait_for() {
+    local target=$1
+    shift
+    local start=$SECONDS state elapsed remaining
+    while :; do
+        state=$(gh api "user/codespaces/$name" --jq '.state')
+        elapsed=$((SECONDS - start))
+        printf '%s UTC %s: %s (observed wait %ss)\n' "$(date -u +%H:%M:%S)" "$name" "$state" "$elapsed"
+        if [[ $state == "$target" ]] && { (( $# == 0 )) || "$@"; }; then
+            return 0
+        fi
+        case $state in
+            Failed | Unavailable | Archived | Deleted | '') return 1 ;;
+            Shutdown) [[ $rebuild == true ]] || return 1 ;;
+        esac
+        remaining=$((wait_seconds - elapsed))
+        if (( remaining <= 0 )); then
+            printf 'Timed out waiting for %s: %s. Check its Codespaces creation log.\n' "$name" "$target" >&2
+            return 1
+        fi
+        sleep "$((remaining < poll_seconds ? remaining : poll_seconds))"
+    done
+}
+
+wait_for Available
+if [[ $rebuild == true ]]; then
+    since=$("${ssh_command[@]}" "$remote_root && make -C G++ clean >&2 && test ! -e G++/Out/Desertscape && date -u +%s")
+    [[ $since =~ ^[1-9][0-9]{0,11}$ ]]
+    gh codespace rebuild -c "$name" --full
+    wait_for Available verify_lifecycle create
+    snapshot=$("${ssh_command[@]}" "$remote_root && stat -c %Y G++/Out/Desertscape && date -u +%s")
+    [[ $snapshot =~ ^([1-9][0-9]{0,11})$'\n'([1-9][0-9]{0,11})$ ]]
+    modified=${BASH_REMATCH[1]} since=${BASH_REMATCH[2]}
+    gh codespace stop -c "$name"
+    wait_for Shutdown
+    gh api --method POST "user/codespaces/$name/start" --silent
+    wait_for Available verify_lifecycle restart "$modified"
+    exit 0
+fi
 if [[ -n $since ]]; then
-    verifier="$(dirname -- "${BASH_SOURCE[0]}")/check-codespace-lifecycle.sh"
-    exec gh codespace ssh -c "$name" -- -o BatchMode=yes \
-        "cd /workspaces/Desertscapes-Simulation && git log -1 --oneline && bash -s -- $since /workspaces/.codespaces/.persistedshare/creation.log G++/Out/Desertscape" < "$verifier"
+    verify_lifecycle create
+    exit 0
 fi
 
 gh codespace ssh -c "$name" -- -o BatchMode=yes 'bash -s' <<'REMOTE'

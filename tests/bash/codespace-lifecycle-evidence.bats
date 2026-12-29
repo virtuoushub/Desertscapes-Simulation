@@ -45,6 +45,20 @@ teardown() {
     [[ $output == *'No successful clean lifecycle run'* ]]
 }
 
+@test "restart runs Doctor without postCreate or a new executable" {
+    grep -vE 'postCreateCommand|Linking Desertscape' "$log" > "$sandbox/restart.log"
+    modified=$(stat -c %Y "$binary")
+    run bash "$verifier" "$since" "$sandbox/restart.log" "$binary" restart "$modified"
+    [ "$status" -eq 0 ]
+    [[ $output == *'PASS: restart ran Doctor'* ]]
+}
+
+@test "restart rejects a rerun of postCreate" {
+    modified=$(stat -c %Y "$binary")
+    run bash "$verifier" "$since" "$log" "$binary" restart "$modified"
+    [ "$status" -eq 1 ]
+}
+
 @test "Doctor output without a successful lifecycle outcome is insufficient" {
     grep -v 'Outcome: success' "$log" > "$sandbox/incomplete.log"
     run bash "$verifier" "$since" "$sandbox/incomplete.log" "$binary"

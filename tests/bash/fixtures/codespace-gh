@@ -1,6 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $1 == api ]]; then
+if [[ ${LIFECYCLE_FIXTURE:-0} == 1 ]]; then
+    state_file="${CALLS%/*}/state"
+    case "$*" in
+        'api user/codespaces/smoke-space --jq .state')
+            if [[ -f $state_file ]]; then cat "$state_file"; else echo Available; fi ;;
+        'codespace ssh -c smoke-space -- -o BatchMode=yes '*clean*)
+            echo clean >> "$CALLS"; echo 1798503521 ;;
+        'codespace rebuild -c smoke-space --full') echo rebuild >> "$CALLS" ;;
+        'codespace ssh -c smoke-space -- -o BatchMode=yes '*stat*)
+            echo snapshot >> "$CALLS"; printf '1798503700\n1798503800\n' ;;
+        'codespace stop -c smoke-space')
+            echo stop >> "$CALLS"; echo Shutdown > "$state_file" ;;
+        'api --method POST user/codespaces/smoke-space/start --silent')
+            echo start >> "$CALLS"; echo Available > "$state_file" ;;
+        'codespace ssh -c smoke-space -- -o BatchMode=yes '*' restart 1798503700')
+            echo verify-restart >> "$CALLS"; cat >/dev/null ;;
+        'codespace ssh -c smoke-space -- -o BatchMode=yes '*'bash -s -- 1798503521 '*)
+            echo verify-create >> "$CALLS"; cat >/dev/null ;;
+        *) printf 'Unexpected gh command: %s\n' "$*" >&2; exit 2 ;;
+    esac
+elif [[ $1 == api ]]; then
     [[ $* == 'api user/codespaces/smoke-space --jq .state' ]]
     if [[ -e $CALLS ]]; then
         echo "${NEXT_STATE:-Available}"
