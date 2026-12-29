@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace
 {
@@ -32,6 +33,59 @@ class ShiftedTerrain : public DuneSediment
 	}
 };
 
+bool CheckRectangularField(int nx, int ny)
+{
+	// Box coordinates are (x, z), but world samples are (z, x).
+	ScalarField2D field(nx, ny, Box2D(Vector2(-12, -6), Vector2(0)));
+	const auto plane = [](float x, float z)
+	{ return 2 * x - 5 * z + 7; };
+	int index = 0;
+	for (int i = 0; i < nx; ++i)
+		for (int j = 0; j < ny; ++j)
+		{
+			int row, column;
+			field.ToIndex2D(index, row, column);
+			if (row != i || column != j || field.ToIndex1D(i, j) != index || field.ToIndex1D(Vector2i(i, j)) != index)
+			{
+				std::fprintf(stderr, "%dx%d: index %d must map to and from (%d, %d)\n", nx, ny, index, i, j);
+				return false;
+			}
+			field.Set(index++, plane(-12 + i * 12.0f / (nx - 1), -6 + j * 6.0f / (ny - 1)));
+		}
+
+	const float seam = std::nextafter(0.0f, -1.0f);
+	for (const Vector2 &p : {Vector2(0), Vector2(-6, 0), Vector2(0, -12), Vector2(-6, -12),
+	                         Vector2(seam, -2.5f), Vector2(-1.25f, seam), Vector2(-3.5f, -7.25f)})
+	{
+		const float sample = field.GetValueBilinear(p);
+		if (!(std::fabs(sample - plane(p.y, p.x)) < 1e-5f))
+		{
+			std::fprintf(stderr, "%dx%d: wrong sample %g at (%g, %g)\n", nx, ny, sample, p.x, p.y);
+			return false;
+		}
+	}
+
+	// A column past the edge can alias the next row inside the flat vector.
+	const auto checkedRead = [&](int i, int j)
+	{
+		if (!field.Inside(i, j))
+		{
+			std::fprintf(stderr, "%dx%d: gradient read outside field at (%d, %d)\n", nx, ny, i, j);
+			std::exit(1);
+		}
+		return field.Get(i, j);
+	};
+	const Vector2 slope(2, -5);
+	for (int i = 0; i < nx; ++i)
+		for (int j = 0; j < ny; ++j)
+			if (!(field.GradientFrom(i, j, checkedRead) == slope) || !(field.Gradient(i, j) == slope))
+			{
+				std::fprintf(stderr, "%dx%d: wrong gradient at (%d, %d)\n", nx, ny, i, j);
+				return false;
+			}
+	return true;
+}
+
 bool CheckWrap(const DuneSediment &dune, Vector2 position, const Vector2 &expected)
 {
 	const Vector2 original = position;
@@ -47,6 +101,9 @@ bool CheckWrap(const DuneSediment &dune, Vector2 position, const Vector2 &expect
 
 int main()
 {
+	if (!CheckRectangularField(4, 3) || !CheckRectangularField(3, 4))
+		return 1;
+
 	ShiftedTerrain dune;
 	if (!CheckWrap(dune, Vector2(-6.25f, 11.5f), Vector2(-6.25f, 11.5f)) ||
 	    !CheckWrap(dune, Vector2(-8, 10), Vector2(-8, 10)) ||

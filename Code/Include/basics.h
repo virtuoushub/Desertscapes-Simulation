@@ -266,7 +266,7 @@ public:
 		// X Gradient
 		if (i == 0)
 			ret.x = (read(i + 1, j) - read(i, j)) / cellSizeX;
-		else if (i == ny - 1)
+		else if (i == nx - 1)
 			ret.x = (read(i, j) - read(i - 1, j)) / cellSizeX;
 		else
 			ret.x = (read(i + 1, j) - read(i - 1, j)) / (2.0f * cellSizeX);
@@ -274,7 +274,7 @@ public:
 		// Y Gradient
 		if (j == 0)
 			ret.y = (read(i, j + 1) - read(i, j)) / cellSizeY;
-		else if (j == nx - 1)
+		else if (j == ny - 1)
 			ret.y = (read(i, j) - read(i, j - 1)) / cellSizeY;
 		else
 			ret.y = (read(i, j + 1) - read(i, j - 1)) / (2.0f * cellSizeY);
@@ -382,8 +382,8 @@ public:
 	*/
 	inline void ToIndex2D(int index, int& i, int& j) const
 	{
-		i = index / nx;
-		j = index % nx;
+		i = index / ny;
+		j = index % ny;
 	}
 
 	/*!
@@ -391,7 +391,7 @@ public:
 	*/
 	inline int ToIndex1D(const Vector2i& v) const
 	{
-		return v.x * nx + v.y;
+		return ToIndex1D(v.x, v.y);
 	}
 
 	/*!
@@ -399,7 +399,7 @@ public:
 	*/
 	inline int ToIndex1D(int i, int j) const
 	{
-		return i * nx + j;
+		return i * ny + j;
 	}
 
 	/*!
