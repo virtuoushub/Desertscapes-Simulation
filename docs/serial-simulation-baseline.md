@@ -45,4 +45,4 @@ out=$(mktemp -d)
 (cd "$out" && time timeout --kill-after=10s 15m "$simulator")
 ```
 
-Expect all four JPEGs above. Verify their format, dimensions, and full decoding with a JPEG decoder. If comparing performance, record the environment and measure multiple runs on the same workload and machine.
+Expect all four JPEGs above. Use the [dedicated JPEG-validation venv](parallel-transport-release-gate.md#default-smoke-and-jpeg-validation) to check their format, dimensions, and full decoding with pinned Pillow. If comparing performance, record the environment and measure multiple runs on the same workload and machine.

@@ -480,6 +480,46 @@ void FullStepsMatchDirectSerialAndMaintenance()
 		}
 	}
 }
+
+void FifthStepMaintenanceFollowsFinalAttempt()
+{
+	Fixture initial;
+	initial.SetAbrasionMode(true);
+	initial.Rock(3, 3, 2.6f);
+	initial.Sand(3, 2);
+
+	// Only the final attempt lifts from (3,2). Its abrasion lowers (3,3)
+	// below repose; maintenance before that commit would spread the peak.
+	constexpr std::uint64_t seed = 51256;
+	constexpr std::uint64_t last = size * size - 1;
+	for (std::uint64_t attempt = 0; attempt <= last; ++attempt)
+	{
+		EventLocalRandom random({seed, 1, 4, attempt});
+		const int i = random.Index(size);
+		const int j = random.Index(size);
+		Require((i == 3 && j == 2) == (attempt == last), "only the final attempt should select the sand source");
+	}
+	Fixture early = initial;
+	early.StabilizeBedrockAll();
+	Require(early.Bedrock(2, 3) > 0.0f, "the unstable peak should spread rock if maintained before transport");
+	Fixture clock;
+	Fixture direct = initial;
+	for (int i = 0; i < 4; ++i)
+		clock.EndSimulationStep();
+	direct.SimulationStepEventLocal(seed, 1, 4);
+	Require(direct.Bedrock(3, 3) < 2.5f && direct.Bedrock(2, 3) <= 0.0f,
+	        "the direct fifth step must abrade the peak before it can spread rock");
+
+	Fixture ordered = initial;
+	for (int i = 0; i < 4; ++i)
+		clock.EndSimulationStep();
+	TerrainBatchOptions options;
+	options.workers = 2;
+	options.attemptsPerBatch = 64; // 289 attempts, with a partial last batch.
+	ordered.SimulationStepOrderedBatches(seed, 1, 4, options);
+	Require(ordered.Bedrock(2, 3) <= 0.0f, "ordered maintenance spread the peak before the final commit");
+	ScratchTerrain(direct).Compare(ordered);
+}
 } // namespace
 
 int main()
@@ -494,4 +534,6 @@ int main()
 	FailedReplayLeavesEarlierEventsCommitted();
 	EventLocalResultsMatchAcrossWorkerCounts();
 	FullStepsMatchDirectSerialAndMaintenance();
+	FifthStepMaintenanceFollowsFinalAttempt();
+	std::puts("PASS: ordered terrain fixtures completed (including post-read worker overlap)");
 }

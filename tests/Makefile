@@ -42,5 +42,4 @@ ordered-terrain-batches:
 	trap 'rm -rf -- "$$out"' EXIT; \
 	$(CXX) -std=c++14 -fopenmp -I../Code/Include $(CPPFLAGS) $(CXXFLAGS) \
 		ordered-terrain-batches.cpp $(sources) $(LDFLAGS) $(LDLIBS) -o "$$out/ordered-terrain-batches"; \
-	OMP_DYNAMIC=FALSE OMP_THREAD_LIMIT=8 timeout 15s "$$out/ordered-terrain-batches"; \
-	printf '%s\n' 'PASS: ordered terrain conflicts, replay, overlap, and maintenance'
+	OMP_DYNAMIC=FALSE OMP_THREAD_LIMIT=8 timeout 15s "$$out/ordered-terrain-batches"
