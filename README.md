@@ -75,6 +75,8 @@ Running the program will output 4 .jpg files (heightmaps/elevation maps) in the 
 * Visual Studio 2022: double click on the solution in ./VS2022/ and Ctrl + F5 to run
 * Ubuntu 16.04: cd ./G++/ && make && ./Out/Desertscape
 
+The simulator uses legacy serial transport by default. To try [experimental ordered terrain batches](docs/decisions/0002-terrain-update-model.md#running-the-opt-in-prototype), run `./Out/Desertscape --ordered-batches` from `G++`, optionally followed by `--workers N` (default `2`). This mode requires OpenMP. To return to legacy behavior, start a fresh run without the flag.
+
 If you can't compile or run the code, the four example heightmaps are available in [Results/](Results/).
 
 ### C++ quality checks

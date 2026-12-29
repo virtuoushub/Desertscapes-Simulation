@@ -2,6 +2,7 @@
 
 #include "vec.h"
 
+#include <cstddef>
 #include <cstdint>
 
 enum class TerrainLayer
@@ -17,6 +18,10 @@ class TerrainEventAccess
 	virtual ~TerrainEventAccess() = default;
 	virtual float Read(TerrainLayer layer, int cell) const = 0;
 	virtual void Add(TerrainLayer layer, int cell, float delta) = 0;
+	// Called before every sediment queue insertion, including its initial seed.
+	virtual void CheckPendingSediment(std::size_t) const
+	{
+	}
 };
 
 class TerrainEventRandom

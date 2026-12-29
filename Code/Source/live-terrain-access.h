@@ -33,6 +33,10 @@ class LiveTerrainAccess : public LiveTerrainRead
 		(layer == TerrainLayer::Bedrock ? bedrock : sediments)[cell] += delta;
 	}
 
+	void CheckPendingSediment(std::size_t) const
+	{
+	}
+
   private:
 	ScalarField2D &bedrock;
 	ScalarField2D &sediments;

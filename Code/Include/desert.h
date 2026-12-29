@@ -1,7 +1,7 @@
 #pragma once
 
 #include "basics.h"
-#include "terrain-event.h"
+#include "terrain-batch.h"
 
 class DuneSediment
 {
@@ -25,7 +25,11 @@ protected:
 	float cellSize;					//!< Size of one cell in meter, squared. Stored to speed up the simulation.
 	Vector2 wind;					//!< Base wind direction.
 
-public:
+	// Runs ordered attempts without maintenance; also supports controlled fixtures.
+	TerrainBatchStats RunOrderedTransport(const TerrainEventId &first, std::uint64_t attempts,
+	                                      const TerrainBatchOptions &options, TerrainBatchObserver *observer = nullptr);
+
+  public:
 	DuneSediment();
 	DuneSediment(const Box2D& bbox, float rMin, float rMax, const Vector2& w);
 	~DuneSediment();
@@ -36,6 +40,9 @@ public:
 	void SimulationStepMultiThreadAtomic();
 	// Direct serial control. Step is the caller's scenario-local RNG key, not the maintenance counter.
 	void SimulationStepEventLocal(std::uint64_t seed, std::uint64_t scenario, std::uint64_t step);
+	// Experimental. Requires OpenMP and the existing square terrain geometry (at least 2 samples per axis).
+	TerrainBatchStats SimulationStepOrderedBatches(std::uint64_t seed, std::uint64_t scenario, std::uint64_t step,
+	                                               const TerrainBatchOptions &options = {});
 	void EndSimulationStep();
 	void SimulationStepWorldSpace();
 	// One whole attempt, without maintenance. The model supplies immutable geometry,
