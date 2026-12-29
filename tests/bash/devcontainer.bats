@@ -64,8 +64,8 @@ teardown() {
     ln -s "$SANDBOX/bin/git" "$SANDBOX/bin/shfmt"
     local verifier="$BATS_TEST_DIRNAME/../../scripts/check-codespace-lifecycle.sh"
     local log="$SANDBOX/creation.log" binary="$SANDBOX/bin/git"
-    local modified mode line
-    modified=$(PATH="$ORIGINAL_PATH" stat -c %Y "$binary")
+    local before mode line
+    before=$(PATH="$ORIGINAL_PATH" bash "$verifier" snapshot "$binary")
     for mode in '' --with-mise; do
         run bash "$CHECKOUT/.devcontainer/doctor.sh" ${mode:+"$mode"}
         [ "$status" -eq 0 ]
@@ -78,7 +78,7 @@ teardown() {
         } | while IFS= read -r line; do
             printf '2026-12-29 00:13:44.000Z: %s\n' "$line"
         done > "$log"
-        run env PATH="$ORIGINAL_PATH" bash "$verifier" 1 "$log" "$binary" restart "$modified"
+        run env PATH="$ORIGINAL_PATH" bash "$verifier" 1 "$log" "$binary" restart "$before"
         if [[ -z $mode ]]; then
             [ "$status" -eq 1 ]
         else
