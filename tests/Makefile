@@ -17,4 +17,8 @@ test:
 	$(CXX) -std=c++14 -fopenmp -I../Code/Include $(CPPFLAGS) $(CXXFLAGS) \
 		serial-terrain-step.cpp $(sources) $(LDFLAGS) -Wl,--wrap=rand $(LDLIBS) -o "$$out/serial-terrain-step"; \
 	OMP_DYNAMIC=FALSE OMP_THREAD_LIMIT=8 "$$out/serial-terrain-step"; \
-	printf '%s\n' 'PASS: serial terrain attempts and maintenance cadence'
+	printf '%s\n' 'PASS: serial terrain attempts and maintenance cadence'; \
+	$(CXX) -std=c++14 -fopenmp -I../Code/Include $(CPPFLAGS) $(CXXFLAGS) \
+		world-wrap.cpp $(sources) $(LDFLAGS) $(LDLIBS) -o "$$out/world-wrap"; \
+	"$$out/world-wrap"; \
+	printf '%s\n' 'PASS: world wrapping and shifted terrain samples'

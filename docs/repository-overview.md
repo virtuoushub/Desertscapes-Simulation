@@ -210,6 +210,8 @@ The function combines several physical processes:
 | Bedrock erosion | `PerformAbrasionOnCell()` |
 | Periodic world boundaries | `SnapWorld()` |
 
+Hop positions and wind-shadow samples use the field's `(z, x)` world-coordinate order. `SnapWorld()` wraps each coordinate into the matching half-open interval `[lower, upper)`, including on translated terrain. An exact upper edge wraps to the lower edge; points already inside the interval stay unchanged.
+
 ### Terrain stabilization
 
 **[Code/Source/desert-flow.cpp](../Code/Source/desert-flow.cpp)**

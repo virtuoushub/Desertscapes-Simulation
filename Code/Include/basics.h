@@ -2,6 +2,7 @@
 #include "vec.h"
 #include <time.h>
 
+#include <algorithm>
 #include <vector>
 
 // Random (Dirty, C-style)
@@ -182,6 +183,14 @@ inline Vector2 Box2D::operator[](int i) const
 // ScalarField2D. Represents a 2D field (nx * ny) of scalar values bounded in world space. Can represent a heightfield.
 class ScalarField2D
 {
+	// ArrayVertex exposes world points as (z, x), while the box stores (x, z).
+	Vector2 WorldUV(const Vector2 &p) const
+	{
+		const Vector2 origin = box.BottomLeft();
+		const Vector2 extent = box.Size();
+		return Vector2((p.x - origin.y) / extent.y, (p.y - origin.x) / extent.x);
+	}
+
 protected:
 	Box2D box;
 	int nx, ny;
@@ -346,16 +355,8 @@ public:
 	*/
 	inline bool Inside(const Vector2& p) const
 	{
-		Vector2 q = p - box.Vertex(0);
-		Vector2 d = box.Vertex(1) - box.Vertex(0);
-
-		float u = q[0] / d[0];
-		float v = q[1] / d[1];
-
-		int j = int(u * (nx - 1));
-		int i = int(v * (ny - 1));
-
-		return Inside(i, j);
+		const Vector2 uv = WorldUV(p);
+		return uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f;
 	}
 
 	/*!
@@ -398,19 +399,9 @@ public:
 	*/
 	inline void CellInteger(const Vector2& p, int& i, int& j) const
 	{
-		Vector2 q = p - box.BottomLeft();
-		Vector2 d = box.Size();
-
-		float u = q[0] / d[0];
-		float v = q[1] / d[1];
-
-		// Scale
-		u *= (nx - 1);
-		v *= (ny - 1);
-
-		// Integer coordinates
-		i = int(v);
-		j = int(u);
+		const Vector2 uv = WorldUV(p);
+		i = int(uv.y * (nx - 1));
+		j = int(uv.x * (ny - 1));
 	}
 
 	/*!
@@ -479,20 +470,17 @@ public:
 	*/
 	inline float GetValueBilinear(const Vector2& p) const
 	{
-		Vector2 q = p - box.Vertex(0);
-		Vector2 d = box.Vertex(1) - box.Vertex(0);
+		const Vector2 uv = WorldUV(p);
+		const float u = uv.x;
+		const float v = uv.y;
+		if (nx < 2 || ny < 2 || !(u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f))
+			return -1.0f;
 
-		float texelX = 1.0f / float(nx - 1);
-		float texelY = 1.0f / float(ny - 1);
-
-		float u = q[0] / d[0];
-		float v = q[1] / d[1];
-
-		int i = int(v * (ny - 1));
-		int j = int(u * (nx - 1));
-
-		if (!Inside(i, j) || !Inside(i + 1, j + 1))
-			return -1.0;
+		const float texelX = 1.0f / float(ny - 1);
+		const float texelY = 1.0f / float(nx - 1);
+		// At the upper edge (including samples rounded there), use the last interval.
+		const int i = std::min(int(v * (nx - 1)), nx - 2);
+		const int j = std::min(int(u * (ny - 1)), ny - 2);
 
 		float anchorU = j * texelX;
 		float anchorV = i * texelY;
