@@ -1,16 +1,56 @@
 #include "desert.h"
+#include "live-terrain-access.h"
 #include "noise.h"
 
 #include <cmath>
 
-// File scope variables
-#define MAX_BOUNCE 3
-
-static float abrasionEpsilon = 0.5;
-static Vector2i next8[8] = { Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1) };
-static Vector2i Next(int i, int j, int k)
+namespace
 {
-	return Vector2i(i, j) + next8[k];
+constexpr int maxBounce = 3;
+constexpr float abrasionEpsilon = 0.5f;
+constexpr std::uint64_t splitMixIncrement = 0x9e3779b97f4a7c15ULL;
+
+std::uint64_t Mix(std::uint64_t value)
+{
+	value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
+	value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
+	return value ^ (value >> 31);
+}
+
+class LegacyEventRandom final : public TerrainEventRandom
+{
+  public:
+	int Index(int extent) override
+	{
+		return Random::Integer() % extent;
+	}
+	float Uniform() override
+	{
+		return Random::Uniform();
+	}
+};
+} // namespace
+
+EventLocalRandom::EventLocalRandom(const TerrainEventId &id)
+    : state(Mix(Mix(Mix(Mix(id.seed + splitMixIncrement) ^ id.scenario) ^ id.step) ^ id.attempt))
+{
+}
+
+std::uint64_t EventLocalRandom::Next()
+{
+	state += splitMixIncrement;
+	return Mix(state);
+}
+
+int EventLocalRandom::Index(int extent)
+{
+	return int(Next() % std::uint64_t(extent));
+}
+
+float EventLocalRandom::Uniform()
+{
+	// The high 24 bits map exactly to floats in [0, 1).
+	return float(Next() >> 40) / 16777216.0f;
 }
 
 /*!
@@ -18,11 +58,23 @@ static Vector2i Next(int i, int j, int k)
 */
 void DuneSediment::SimulationStepMultiThreadAtomic()
 {
-	// Attempts read and write overlapping terrain cells; atomic updates alone do not make them safe to run in parallel.
-	for (int a = 0; a < nx; a++)
+	// Attempts read and write overlapping terrain cells and must run in order.
+	LiveTerrainAccess terrain(bedrock, sediments);
+	LegacyEventRandom random;
+	const auto attempts = std::uint64_t(nx) * ny;
+	for (std::uint64_t attempt = 0; attempt < attempts; ++attempt)
+		TransportAttempt(terrain, random);
+	EndSimulationStep();
+}
+
+void DuneSediment::SimulationStepEventLocal(std::uint64_t seed, std::uint64_t scenario, std::uint64_t step)
+{
+	LiveTerrainAccess terrain(bedrock, sediments);
+	const auto attempts = std::uint64_t(nx) * ny;
+	for (std::uint64_t attempt = 0; attempt < attempts; ++attempt)
 	{
-		for (int b = 0; b < ny; b++)
-			SimulationStepWorldSpace();
+		EventLocalRandom random({seed, scenario, step, attempt});
+		TransportAttempt(terrain, random);
 	}
 	EndSimulationStep();
 }
@@ -54,45 +106,58 @@ a single simulation step at a random cell in the terrain.
 */
 void DuneSediment::SimulationStepWorldSpace()
 {
+	LiveTerrainAccess terrain(bedrock, sediments);
+	LegacyEventRandom random;
+	TransportAttempt(terrain, random);
+}
+
+TerrainEventResult DuneSediment::RunTransportEvent(TerrainEventAccess &terrain, TerrainEventRandom &random) const
+{
+	return TransportAttempt(terrain, random);
+}
+
+template <class Terrain>
+TerrainEventResult DuneSediment::TransportAttempt(Terrain &terrain, TerrainEventRandom &random) const
+{
 	Vector2 windDir;
 
 	// (1) Select a random grid position (Lifting)
-	int startI = Random::Integer() % nx;
-	int startJ = Random::Integer() % ny;
-	int start1D = ToIndex1D(startI, startJ);
+	const int startI = random.Index(nx);
+	const int startJ = random.Index(ny);
+	const Vector2i source(startI, startJ);
+	const int start1D = ToIndex1D(source);
 
 	// Compute wind at start cell
-	ComputeWindAtCell(startI, startJ, windDir);
+	ComputeEventWind(terrain, startI, startJ, windDir);
 
 	// No sediment to move
-	if (sediments.Get(start1D) <= 0.0)
-		return;
+	if (terrain.Read(TerrainLayer::Sediment, start1D) <= 0.0)
+		return {TerrainEventOutcome::NoSediment, source, source, 0};
 	// Wind shadowing probability
-	if (Random::Uniform() < IsInShadow(startI, startJ, windDir))
+	if (random.Uniform() < EventShadow(terrain, startI, startJ, windDir))
 	{
-		StabilizeSedimentRelative(startI, startJ);
-		return;
+		StabilizeEventSediment(terrain, startI, startJ);
+		return {TerrainEventOutcome::Shadowed, source, source, 0};
 	}
 	// Vegetation can retain sediments in the lifting process
-	if (vegetationOn && Random::Uniform() < vegetation[start1D])
+	if (vegetationOn && random.Uniform() < vegetation.Get(start1D))
 	{
-		StabilizeSedimentRelative(startI, startJ);
-		return;
+		StabilizeEventSediment(terrain, startI, startJ);
+		return {TerrainEventOutcome::Vegetation, source, source, 0};
 	}
 
 	// (2) Lift grain at start cell
-#pragma omp atomic
-	sediments[start1D] -= matterToMove;
+	terrain.Add(TerrainLayer::Sediment, start1D, -matterToMove);
 
 	// (3) Jump downwind by saltation hop length (wind direction). Repeat until sand is deposited.
 	int destI = startI;
 	int destJ = startJ;
 	Vector2 pos = bedrock.ArrayVertex(destI, destJ);
 	int bounce = 0;
-	while (bounce < MAX_BOUNCE)
+	while (bounce < maxBounce)
 	{
 		// Compute wind at the current cell
-		ComputeWindAtCell(destI, destJ, windDir);
+		ComputeEventWind(terrain, destI, destJ, windDir);
 
 		// Compute new world position and new grid position (after wind addition)
 		pos = pos + windDir;
@@ -103,55 +168,41 @@ void DuneSediment::SimulationStepWorldSpace()
 		int destID = ToIndex1D(destI, destJ);
 
 		// Abrasion of the bedrock occurs with low sand supply, weak bedrock and a low probability.
-		if (abrasionOn && Random::Uniform() < 0.2 && sediments.Get(destID) < 0.5)
-			PerformAbrasionOnCell(destI, destJ, windDir);
+		if (abrasionOn && random.Uniform() < 0.2 && terrain.Read(TerrainLayer::Sediment, destID) < 0.5)
+			Abrade(terrain, destI, destJ, windDir);
 
-		// Probability of deposition
-		float p = Random::Uniform();
+		const float p = random.Uniform();
 
 		// Shadowed cell
-		if (p < IsInShadow(destI, destJ, windDir))
-		{
-#pragma omp atomic
-			sediments[destID] += matterToMove;
+		if (p < EventShadow(terrain, destI, destJ, windDir))
 			break;
-		}
+
 		// Sandy cell - 60% chance of deposition (if vegetation == 0.0)
-		else if (sediments.Get(destID) > 0.0 && p < 0.6 + (vegetationOn ? (vegetation.Get(destID) * 0.4) : 0.0))
-		{
-#pragma omp atomic
-			sediments[destID] += matterToMove;
+		const float sand = terrain.Read(TerrainLayer::Sediment, destID);
+		if (sand > 0.0 && p < 0.6 + (vegetationOn ? (vegetation.Get(destID) * 0.4) : 0.0))
 			break;
-		}
 		// Empty cell - 40% chance of deposition (if vegetation == 0.0)
-		else if (sediments.Get(destID) <= 0.0 && p < 0.4 + (vegetationOn ? (vegetation.Get(destID) * 0.6) : 0.0))
-		{
-#pragma omp atomic
-			sediments[destID] += matterToMove;
+		if (sand <= 0.0 && p < 0.4 + (vegetationOn ? (vegetation.Get(destID) * 0.6) : 0.0))
 			break;
-		}
 
 		// Perform reptation at each bounce
 		bounce++;
-		if (Random::Uniform() < 1.0 - vegetation[start1D])
-			PerformReptationOnCell(destI, destJ, bounce);
+		if (random.Uniform() < 1.0 - vegetation.Get(start1D))
+			Reptate(terrain, destI, destJ, bounce);
 	}
-	// Only rejected hops advance bounce, so reaching the limit means the grain is still in flight.
-	if (bounce == MAX_BOUNCE)
-	{
-#pragma omp atomic
-		sediments[ToIndex1D(destI, destJ)] += matterToMove;
-	}
+	// Both an accepted hop and exhaustion of the hop limit deposit exactly once.
+	terrain.Add(TerrainLayer::Sediment, ToIndex1D(destI, destJ), matterToMove);
 
 	// Perform reptation after deposition.
-	if (Random::Uniform() < 1.0 - vegetation[start1D])
-		PerformReptationOnCell(destI, destJ, bounce);
+	if (random.Uniform() < 1.0 - vegetation.Get(start1D))
+		Reptate(terrain, destI, destJ, bounce);
 
 	// (4) Check for the angle of repose on the original cell
-	StabilizeSedimentRelative(startI, startJ);
+	StabilizeEventSediment(terrain, startI, startJ);
 
-	// (5) Check for the angle of repose on the destination cell if different
-	StabilizeSedimentRelative(destI, destJ);
+	// (5) Check for the angle of repose on the destination cell
+	StabilizeEventSediment(terrain, destI, destJ);
+	return {TerrainEventOutcome::Deposited, source, Vector2i(destI, destJ), bounce};
 }
 
 /*!
@@ -161,6 +212,13 @@ of reptation, we didn't find any particular change with or without reptation act
 Still, implementation is provided if someone wants to try it.
 */
 void DuneSediment::PerformReptationOnCell(int i, int j, int bounce)
+{
+	LiveTerrainAccess terrain(bedrock, sediments);
+	Reptate(terrain, i, j, bounce);
+}
+
+template <class Terrain>
+void DuneSediment::Reptate(Terrain &terrain, int i, int j, int bounce) const
 {
 	// Compute amount of sand to creep; function of number of bounce.
 	int b = Math::Clamp(bounce, 0, 3);
@@ -172,7 +230,7 @@ void DuneSediment::PerformReptationOnCell(int i, int j, int bounce)
 	// Distribute sand at the 2-steepest neighbours
 	Vector2i nei[8];
 	float nslope[8];
-	int n = Math::Min(2, CheckSedimentFlowRelative(Vector2i(i, j), tanThresholdAngleSediment, nei, nslope));
+	int n = Math::Min(2, EventSedimentFlow(terrain, Vector2i(i, j), tanThresholdAngleSediment, nei, nslope));
 	int nEffective = 0;
 	for (int k = 0; k < n; k++)
 	{
@@ -186,8 +244,7 @@ void DuneSediment::PerformReptationOnCell(int i, int j, int bounce)
 			continue;
 
 		// Distribute sediment to neighbour
-#pragma omp atomic
-		sediments[ToIndex1D(next)] += sei;
+		terrain.Add(TerrainLayer::Sediment, ToIndex1D(next), sei);
 
 		// Count the amount of neighbour which received sand from the current cell (i, j)
 		nEffective++;
@@ -195,10 +252,7 @@ void DuneSediment::PerformReptationOnCell(int i, int j, int bounce)
 
 	// Remove sediment at the current cell
 	if (n > 0 && nEffective > 0)
-	{
-#pragma omp atomic
-		sediments[ToIndex1D(i, j)] -= se;
-	}
+		terrain.Add(TerrainLayer::Sediment, ToIndex1D(i, j), -se);
 }
 
 /*!
@@ -209,11 +263,18 @@ void DuneSediment::PerformReptationOnCell(int i, int j, int bounce)
 */
 void DuneSediment::ComputeWindAtCell(int i, int j, Vector2& windDir) const
 {
+	ComputeEventWind(LiveTerrainRead(bedrock, sediments), i, j, windDir);
+}
+
+template <class Terrain>
+void DuneSediment::ComputeEventWind(const Terrain &terrain, int i, int j, Vector2 &windDir) const
+{
 	// Base wind direction
 	windDir = wind;
 
 	// Modulate wind strength with sediment layer: increase velocity on slope in the direction of the wind
-	Vector2 g = sediments.Gradient(i, j);
+	Vector2 g = sediments.GradientFrom(i, j, [&](int x, int y)
+	                                   { return terrain.Read(TerrainLayer::Sediment, ToIndex1D(x, y)); });
 	float similarity = 0.0f;
 	float slope = 0.0f;
 	if (g != Vector2(0.0f) && windDir != Vector2(0.0f))
@@ -235,6 +296,13 @@ which is responsible for the creation of yardang features.
 \param windDir wind direction at this cell
 */
 void DuneSediment::PerformAbrasionOnCell(int i, int j, const Vector2& windDir)
+{
+	LiveTerrainAccess terrain(bedrock, sediments);
+	Abrade(terrain, i, j, windDir);
+}
+
+template <class Terrain>
+void DuneSediment::Abrade(Terrain &terrain, int i, int j, const Vector2 &windDir) const
 {
 	int id = ToIndex1D(i, j);
 
@@ -260,8 +328,7 @@ void DuneSediment::PerformAbrasionOnCell(int i, int j, const Vector2& windDir)
 		return;
 
 	// Transform bedrock into dust
-#pragma omp atomic
-	bedrock[id] -= si;
+	terrain.Add(TerrainLayer::Bedrock, id, -si);
 }
 
 /*!
@@ -274,6 +341,19 @@ Use the threshold angle described in geomorphology papers, ie. ~[5, 15]°.
 */
 float DuneSediment::IsInShadow(int i, int j, const Vector2& windDir) const
 {
+	return EventShadow(LiveTerrainRead(bedrock, sediments), i, j, windDir);
+}
+
+template <class Terrain>
+float DuneSediment::EventShadow(const Terrain &terrain, int i, int j, const Vector2 &windDir) const
+{
+	const auto height = [&](const Vector2 &sample)
+	{
+		return bedrock.BilinearFrom(sample, [&](int x, int y)
+		                            { return terrain.Read(TerrainLayer::Bedrock, ToIndex1D(x, y)); }) +
+		       sediments.BilinearFrom(sample, [&](int x, int y)
+		                              { return terrain.Read(TerrainLayer::Sediment, ToIndex1D(x, y)); });
+	};
 	const float windStepLength = 1.0;
 	const Vector2 windStep = Vector2(
 		windDir[0] > 0.0f ? windStepLength : windDir[0] < 0.0f ? -windStepLength : 0.0f,
@@ -282,7 +362,7 @@ float DuneSediment::IsInShadow(int i, int j, const Vector2& windDir) const
 	Vector2 p = bedrock.ArrayVertex(i, j);
 	Vector2 pShadow = p;
 	float rShadow = 10.0f;
-	float hp = Height(p);
+	float hp = height(p);
 	float ret = 0.0;
 	while (true)
 	{
@@ -296,7 +376,7 @@ float DuneSediment::IsInShadow(int i, int j, const Vector2& windDir) const
 		if (d > rShadow)
 			break;
 
-		float step = Height(pShadowSnapped) - hp;
+		float step = height(pShadowSnapped) - hp;
 		float t = (step / d);
 		float s = Math::Step(t, tanThresholdAngleWindShadowMin, tanThresholdAngleWindShadowMax);
 		ret = Math::Max(ret, s);

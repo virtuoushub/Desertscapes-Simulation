@@ -251,25 +251,33 @@ public:
 	*/
 	inline Vector2 Gradient(int i, int j) const
 	{
+		return GradientFrom(i, j, [this](int x, int y)
+		                    { return Get(x, y); });
+	}
+
+	// Reuse the field's geometry without requiring reads from its own values.
+	template <class Read>
+	Vector2 GradientFrom(int i, int j, const Read &read) const
+	{
 		Vector2 ret;
 		float cellSizeX = (box.Vertex(1).x - box.Vertex(0).x) / (nx - 1);
 		float cellSizeY = (box.Vertex(1).y - box.Vertex(0).y) / (ny - 1);
 
 		// X Gradient
 		if (i == 0)
-			ret.x = (Get(i + 1, j) - Get(i, j)) / cellSizeX;
+			ret.x = (read(i + 1, j) - read(i, j)) / cellSizeX;
 		else if (i == ny - 1)
-			ret.x = (Get(i, j) - Get(i - 1, j)) / cellSizeX;
+			ret.x = (read(i, j) - read(i - 1, j)) / cellSizeX;
 		else
-			ret.x = (Get(i + 1, j) - Get(i - 1, j)) / (2.0f * cellSizeX);
+			ret.x = (read(i + 1, j) - read(i - 1, j)) / (2.0f * cellSizeX);
 
 		// Y Gradient
 		if (j == 0)
-			ret.y = (Get(i, j + 1) - Get(i, j)) / cellSizeY;
+			ret.y = (read(i, j + 1) - read(i, j)) / cellSizeY;
 		else if (j == nx - 1)
-			ret.y = (Get(i, j) - Get(i, j - 1)) / cellSizeY;
+			ret.y = (read(i, j) - read(i, j - 1)) / cellSizeY;
 		else
-			ret.y = (Get(i, j + 1) - Get(i, j - 1)) / (2.0f * cellSizeY);
+			ret.y = (read(i, j + 1) - read(i, j - 1)) / (2.0f * cellSizeY);
 
 		return ret;
 	}
@@ -470,6 +478,13 @@ public:
 	*/
 	inline float GetValueBilinear(const Vector2& p) const
 	{
+		return BilinearFrom(p, [this](int x, int y)
+		                    { return Get(x, y); });
+	}
+
+	template <class Read>
+	float BilinearFrom(const Vector2 &p, const Read &read) const
+	{
 		const Vector2 uv = WorldUV(p);
 		const float u = uv.x;
 		const float v = uv.y;
@@ -488,10 +503,10 @@ public:
 		float localU = (u - anchorU) / texelX;
 		float localV = (v - anchorV) / texelY;
 
-		float v1 = Get(i, j);
-		float v2 = Get(i + 1, j);
-		float v3 = Get(i + 1, j + 1);
-		float v4 = Get(i, j + 1);
+		float v1 = read(i, j);
+		float v2 = read(i + 1, j);
+		float v3 = read(i + 1, j + 1);
+		float v4 = read(i, j + 1);
 
 		return (1 - localU) * (1 - localV) * v1
 			+ (1 - localU) * localV * v2

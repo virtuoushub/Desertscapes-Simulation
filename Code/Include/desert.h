@@ -1,6 +1,7 @@
 #pragma once
 
 #include "basics.h"
+#include "terrain-event.h"
 
 class DuneSediment
 {
@@ -33,8 +34,13 @@ public:
 	int ToIndex1D(const Vector2i& q) const;
 	int ToIndex1D(int i, int j) const;
 	void SimulationStepMultiThreadAtomic();
+	// Direct serial control. Step is the caller's scenario-local RNG key, not the maintenance counter.
+	void SimulationStepEventLocal(std::uint64_t seed, std::uint64_t scenario, std::uint64_t step);
 	void EndSimulationStep();
 	void SimulationStepWorldSpace();
+	// One whole attempt, without maintenance. The model supplies immutable geometry,
+	// configuration and vegetation; all bedrock/sediment values come from terrain.
+	TerrainEventResult RunTransportEvent(TerrainEventAccess &terrain, TerrainEventRandom &random) const;
 	void PerformReptationOnCell(int i, int j, int bounce);
 	void ComputeWindAtCell(int i, int j, Vector2& windDir) const;
 	float IsInShadow(int i, int j, const Vector2& wind) const;
@@ -57,6 +63,23 @@ public:
 	float Sediment(int i, int j) const;
 	void SetAbrasionMode(bool c);
 	void SetVegetationMode(bool c);
+
+  private:
+	// Specialize the shared kernel for the direct adapter to avoid dispatch on live cell accesses.
+	template <class Terrain>
+	TerrainEventResult TransportAttempt(Terrain &terrain, TerrainEventRandom &random) const;
+	template <class Terrain>
+	void Reptate(Terrain &terrain, int i, int j, int bounce) const;
+	template <class Terrain>
+	void Abrade(Terrain &terrain, int i, int j, const Vector2 &windDir) const;
+	template <class Terrain>
+	void ComputeEventWind(const Terrain &terrain, int i, int j, Vector2 &windDir) const;
+	template <class Terrain>
+	float EventShadow(const Terrain &terrain, int i, int j, const Vector2 &windDir) const;
+	template <class Terrain>
+	int EventSedimentFlow(const Terrain &terrain, const Vector2i &p, float tanThresholdAngle, Vector2i *nei, float *nslope) const;
+	template <class Terrain>
+	void StabilizeEventSediment(Terrain &terrain, int i, int j) const;
 };
 
 /*!
