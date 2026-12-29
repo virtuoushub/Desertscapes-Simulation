@@ -37,7 +37,7 @@ bash .devcontainer/bootstrap.sh  # Set up tools and build
 bash .devcontainer/doctor.sh     # Check the environment without installing anything
 ```
 
-To smoke-test a newly created Codespace from an authenticated machine, run `bash scripts/check-codespace.sh CODESPACE_NAME`. See the [incident write-up](docs/codespaces-incident-analysis.md) for the provisioning baseline and recovery steps.
+To run manual smoke checks from an authenticated machine, run `bash scripts/check-codespace.sh CODESPACE_NAME`. To verify the automatic hooks instead, record `since=$(date -u +%s)` before creating a fresh Codespace or triggering a full rebuild. For a rebuild of an existing workspace, first run `make -C G++ clean` inside that Codespace to remove the previous executable and objects. Then run `bash scripts/check-codespace.sh CODESPACE_NAME --lifecycle-since "$since"` from the machine where you recorded the timestamp. This read-only check requires a new link, a new executable, and a successful Doctor run in the creation log; it does not run bootstrap or either hook. If configuration is still running when the Codespace becomes available, rerun the check after the lifecycle log finishes. See the [incident write-up](docs/codespaces-incident-analysis.md) for the provisioning baseline and recovery steps.
 
 ### Testing
 

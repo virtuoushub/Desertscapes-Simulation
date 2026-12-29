@@ -2,11 +2,20 @@
 # Poll an existing Codespace, then run the project smoke checks over SSH.
 set -euo pipefail
 
-if (( $# != 1 )) || [[ ! $1 =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-    printf 'Usage: bash %s CODESPACE_NAME\n' "$0" >&2
+usage() {
+    printf 'Usage: bash %s CODESPACE_NAME [--lifecycle-since EPOCH]\n' "$0" >&2
     exit 2
+}
+if (( $# == 0 )) || [[ ! $1 =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+    usage
 fi
 name=$1
+since=
+if (( $# == 3 )) && [[ $2 == --lifecycle-since && $3 =~ ^[1-9][0-9]{0,11}$ ]]; then
+    since=$3
+elif (( $# != 1 )); then
+    usage
+fi
 wait_seconds=${CODESPACE_WAIT_SECONDS:-600}
 poll_seconds=${CODESPACE_POLL_SECONDS:-15}
 if [[ ! $wait_seconds =~ ^[1-9][0-9]{0,5}$ || ! $poll_seconds =~ ^[1-9][0-9]{0,5}$ ]]; then
@@ -30,6 +39,12 @@ while :; do
     fi
     sleep "$((remaining < poll_seconds ? remaining : poll_seconds))"
 done
+
+if [[ -n $since ]]; then
+    verifier="$(dirname -- "${BASH_SOURCE[0]}")/check-codespace-lifecycle.sh"
+    exec gh codespace ssh -c "$name" -- -o BatchMode=yes \
+        "cd /workspaces/Desertscapes-Simulation && git log -1 --oneline && bash -s -- $since /workspaces/.codespaces/.persistedshare/creation.log G++/Out/Desertscape" < "$verifier"
+fi
 
 gh codespace ssh -c "$name" -- -o BatchMode=yes 'bash -s' <<'REMOTE'
 set -uo pipefail
