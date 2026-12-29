@@ -8,7 +8,8 @@
 | Complete default scenario smoke test | Passed. All 1,500 steps completed and the four default JPEGs fully decoded as nonblank 256 × 256 images. This is a serial smoke test, not a parallel race probe or a performance comparison. |
 | Source review of the ordered event path | No untracked mutable terrain access found in the reviewed path, under ADR-002's single-owner constraint. See below. |
 | Qualified parallel ThreadSanitizer / Archer | **Passed in a two-vCPU Linux guest.** All five instrumented runs of the overlapping fixture completed without a race report. Native TSan startup on this host remains inconclusive. |
-| Release benchmark and full-workload parallel/event-local comparison | **Not established.** Require the complete [native comparison](#native-release-comparison) before reconsidering the default. Neither guest execution nor short runs count toward the speedup target. |
+| Full-workload event and grid comparison | **Passed.** The direct event-local and two-worker ordered traces matched byte for byte. Legacy serial is a timing control, not the event oracle. |
+| [Native performance](#native-release-comparison) | **Failed.** Ordered batches took 8.61× the legacy median time and 8.72× the direct median time. Keep parallel transport opt-in. |
 
 ## Source review and order checks
 
@@ -78,6 +79,24 @@ Separately, the original ordered fixture linked using the same Clang 21 wrapper,
 Ubuntu LLVM `22.1.2` also failed the first native empty control with the layout error (status `99`, harness `2`; `/tmp/desert-tsan.BIc7cv/`). Local evidence paths in this report are temporary and may not survive the workspace.
 
 ## Native release comparison
+
+**No-go: the ordered implementation missed both time limits.** The fresh comparison at `dbd85947d2947069d0f729df99dfe133dc48eea6` ran from 16:30:05 to 18:17:14 UTC on 2026-12-29. It used GCC 15.2.0, Linux `6.8.0-1073-azure`, two visible AMD EPYC 7763 logical CPUs, `OMP_DYNAMIC=FALSE` and `OMP_THREAD_LIMIT=2`. All 21 timed processes and both untimed checks completed on one boot. None of the five measurements from the earlier interrupted comparison were reused. The runner returned `1` (completed, speed target missed), not `2` (inconclusive).
+
+Times are in seconds. Each total is the median of seven **whole runs**, not the sum of the scenario medians. Peak RSS is the highest reported process high-water mark across the seven timed runs of that mode.
+
+| Mode | Transverse | Barchan | Yardangs | Nabkha | Median total | Peak KiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Legacy serial | 18.406 | 17.266 | 25.301 | 13.303 | 74.374 | 6,896 |
+| Direct event-local | 18.239 | 17.035 | 25.123 | 13.110 | 73.417 | 6,884 |
+| Ordered, two workers | 152.812 | 153.019 | 217.417 | 116.474 | 640.165 | 8,008 |
+
+The ordered median had to be at most 59.499 s against legacy and 58.733 s against direct. Even the fastest ordered run (634.392 s) took longer than the slowest control (80.492 s). Every scenario exceeded the 10% regression limit against both controls. Each run made 98,304,000 attempts. Each ordered run replayed 959,895 stale attempts and none for budget exhaustion. These counts do not identify the cause of the slowdown.
+
+All 23 processes started from matching initial fields, and all 92 JPEGs decoded as nonblank 256 × 256 images. Both untimed traces contained the same event results and both post-maintenance grids for all 1,500 steps. The ordered check observed both workers on tracked reads in the first batch of every step. Each trace was 3,145,728,000 bytes (SHA-256 `bd409e507d856744f72e0f0caaf9879a79847d3e1aedbf77db1f2326c7105760`). This comparison covers the tested workload, not all possible terrains or worker counts.
+
+The run used driver SHA-256 `2607783b44454876335b279b48500e1dd5e8db250c8ab6256cbcf7f3621012d1`. The local evidence directory `/workspaces/desert-843-benchmark.pkEE0Z/` contains `benchmark-metadata.txt`, `native.log`, `native.status`, `native/checkpoint.json` and per-process `native/*/report.csv` files. These workspace artifacts are not required to repeat the comparison.
+
+### Reproduce the comparison
 
 Run on an otherwise idle Linux x86-64 host, **not** under emulation or sanitizers. Use Python 3.11 or newer. Allow several hours and at least 7 GiB free for the two full traces and supporting files, plus space for any interrupted traces. From the repository root in Codespaces (elsewhere substitute a persistent directory for `/workspaces`):
 
