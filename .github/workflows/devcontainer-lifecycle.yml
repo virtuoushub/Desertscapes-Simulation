@@ -5,7 +5,7 @@ on:
     paths:
       - '.devcontainer/**'
       - 'Code/**'
-      - 'G++/**'
+      - 'G\+\+/**'
       - '.python-version'
       - 'mise.toml'
       - 'mise.lock'
@@ -16,7 +16,7 @@ on:
     paths:
       - '.devcontainer/**'
       - 'Code/**'
-      - 'G++/**'
+      - 'G\+\+/**'
       - '.python-version'
       - 'mise.toml'
       - 'mise.lock'
