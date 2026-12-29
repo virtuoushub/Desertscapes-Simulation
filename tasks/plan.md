@@ -24,6 +24,7 @@ Address the unsafe shared-grid access, incorrect periodic wrapping, diagonal rep
 | Baseline checkpoint | `Desertscapes-Simulation-znw` | Run the focused tests, fresh build, applicable C++ quality checks, and all four default scenarios. Record valid JPEG outputs and timing; review the corrected serial baseline before proceeding. |
 | Concurrency decision | `Desertscapes-Simulation-woh` | Compare update models against the serial baseline and agree on required semantics, verification, and a speedup target. |
 | Parallel release gate | `Desertscapes-Simulation-843` | Restore parallel transport only after design approval and verification; split implementation into focused beads once the design is known. Otherwise document why serial remains the default. |
+| Deferred follow-up | `Desertscapes-Simulation-6q5` | Profile ordered transport before choosing an optimization. The benchmark measures the slowdown, not its cause. This work does not block `843`. |
 
 The repose fix can run alongside the simulation work. The safeguard and wrapping both edit `Code/Source/desert-simulation.cpp`; land the safeguard first or coordinate those edits. Run the focused tests and build after every slice. For the baseline smoke run, use a temporary output directory and a timeout appropriate to four complete scenarios, not the review's 35-second smoke budget.
 
