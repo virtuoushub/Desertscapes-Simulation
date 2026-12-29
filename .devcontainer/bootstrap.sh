@@ -2,6 +2,7 @@
 # Provision tools in the image, or run manually to refresh tools and build.
 set -euo pipefail
 
+script_dir=$(dirname -- "${BASH_SOURCE[0]}")
 provision_only=false
 if (($# == 1)) && [[ $1 == --provision-only ]]; then
     provision_only=true
@@ -50,8 +51,10 @@ if ! command -v shfmt > /dev/null; then
     GOBIN="$HOME/.local/bin" go install mvdan.cc/sh/v3/cmd/shfmt@v3.11.0
 fi
 
+bash "$script_dir/install-beads.sh"
+
 if [[ $provision_only == false ]]; then
     # Build as the workspace user; don't run the simulation during setup.
-    cd "$(dirname -- "${BASH_SOURCE[0]}")/.."
+    cd "$script_dir/.."
     make -C G++
 fi

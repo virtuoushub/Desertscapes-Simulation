@@ -30,6 +30,8 @@ Hence, the results as well as the timings may differ from the ones in the paper.
 
 The devcontainer image installs system tools at build time. On creation, `postCreateCommand` builds `G++/Out/Desertscape` from the workspace; on each start, `postStartCommand` runs `.devcontainer/doctor.sh`. Neither hook runs APT. Manual bootstrap refreshes the tools and builds the simulator. It needs network access and passwordless sudo and uses an available Go toolchain to install pinned `shfmt` into `$HOME/.local/bin` if APT does not provide it.
 
+Bootstrap also installs the pinned, checksum-verified Beads CLI on supported Linux images. It does not initialize or sync the issue database. After the source workspace publishes its database with `bd dolt push origin`, use `bd bootstrap --dry-run` on a fresh checkout and confirm that it plans to clone Dolt data from Git origin before running `bd bootstrap`. Later updates use `bd dolt pull origin` and `bd dolt push origin`; Git branch pushes do not transfer issues.
+
 An APT source that fails signature verification (such as an inherited Yarn source with a missing key) stops bootstrap before package installation. Repair that source using its publisher's instructions or disable it if unused; do not bypass verification. Doctor checks the tools and compiles and runs a small C++14/OpenMP test offline. From the repository root:
 
 ```bash

@@ -11,6 +11,7 @@ setup() {
     export TMPDIR="$SANDBOX/tmp"
     mkdir -p "$SANDBOX/bin" "$CHECKOUT/.devcontainer" "$CHECKOUT/G++" "$HOME" "$TMPDIR"
     cp "$source_dir/"{bootstrap,doctor}.sh "$CHECKOUT/.devcontainer/"
+    printf '%s\n' 'echo install-beads >> "$COMMAND_LOG"' > "$CHECKOUT/.devcontainer/install-beads.sh"
     for command in sudo curl dpkg install apt-cache apt-get go make git gh g++ \
         shellcheck bats bear clang-format clang-tidy cppcheck python3 git-clang-format; do
         cp "$BATS_TEST_DIRNAME/fixtures/devcontainer-command" "$SANDBOX/bin/$command"
@@ -75,10 +76,11 @@ teardown() {
 
 @test "integration: image provisioning installs tools without a workspace build" {
     mkdir -p "$SANDBOX/image"
-    cp "$CHECKOUT/.devcontainer/bootstrap.sh" "$SANDBOX/image/bootstrap.sh"
+    cp "$CHECKOUT/.devcontainer/"{bootstrap,install-beads}.sh "$SANDBOX/image/"
     run bash "$SANDBOX/image/bootstrap.sh" --provision-only
     [ "$status" -eq 0 ]
     grep -Eq '^apt-get install .* bats ' "$COMMAND_LOG"
+    grep -qx install-beads "$COMMAND_LOG"
     if grep -q '^make ' "$COMMAND_LOG"; then return 1; fi
 }
 

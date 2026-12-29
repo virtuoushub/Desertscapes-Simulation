@@ -29,6 +29,7 @@ teardown() {
     grep -F 'OK: 64-bit C++14 and OpenMP compile, link and run.' "$sandbox/create.log"
     container=$(jq -er .containerId "$sandbox/create.json")
 
+    "${cli[@]}" exec --workspace-folder "$workspace" bd --version
     "${cli[@]}" exec --workspace-folder "$workspace" uvx --version
     "${cli[@]}" exec --workspace-folder "$workspace" uv run --no-project python -c \
         'from pathlib import Path; import platform; assert platform.python_version() == Path(".python-version").read_text().strip(), platform.python_version()'

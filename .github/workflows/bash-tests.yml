@@ -23,7 +23,7 @@ jobs:
         run: |
           git ls-files -z -- '.devcontainer/*.sh' 'scripts/*.sh' | xargs -0 -n1 bash -n
           shellcheck .devcontainer/*.sh scripts/check-codespace*.sh tests/bash/fixtures/*
-          shfmt -d .devcontainer/install-sshd.sh scripts/check-codespace-lifecycle.sh
+          shfmt -d .devcontainer/install-sshd.sh .devcontainer/install-beads.sh scripts/check-codespace-lifecycle.sh
           shfmt -i 4 -sr -d .devcontainer/bootstrap.sh
       - name: Run offline Bats tests
         run: bats tests/bash

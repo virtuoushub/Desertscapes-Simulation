@@ -7,4 +7,4 @@ COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
 RUN --mount=type=bind,source=install-sshd.sh,target=/tmp/install-sshd.sh ["bash", "/tmp/install-sshd.sh"]
 
 # Resolve system packages before the Codespaces lifecycle commands run.
-RUN --mount=type=bind,source=bootstrap.sh,target=/tmp/bootstrap.sh ["bash", "/tmp/bootstrap.sh", "--provision-only"]
+RUN --mount=type=bind,source=bootstrap.sh,target=/tmp/bootstrap.sh --mount=type=bind,source=install-beads.sh,target=/tmp/install-beads.sh ["bash", "/tmp/bootstrap.sh", "--provision-only"]
