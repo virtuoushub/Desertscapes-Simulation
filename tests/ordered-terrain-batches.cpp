@@ -103,6 +103,11 @@ struct Script
 	int row;
 	int col;
 	std::vector<float> draws{1.0f, 0.0f, 1.0f}; // lift, accept first hop, skip reptation
+	bool failAfterLift = false;
+};
+
+struct InjectedReplayFailure
+{
 };
 
 class ScriptRandom final : public TerrainEventRandom
@@ -119,6 +124,8 @@ class ScriptRandom final : public TerrainEventRandom
 	}
 	float Uniform() override
 	{
+		if (script.failAfterLift && draw == 1)
+			throw InjectedReplayFailure{};
 		return script.draws.at(draw++);
 	}
 
@@ -354,6 +361,37 @@ void StaleStabilizationCycleRunsOutOfWorkBudget()
 	        "speculation must abandon a cycling stabilization queue and replay");
 }
 
+void FailedReplayLeavesEarlierEventsCommitted()
+{
+	Fixture dune;
+	dune.SetAbrasionMode(true);
+	dune.Sand(3, 2);
+	const std::vector<Script> scripts{{3, 2, {1.0f, 0.0f, 0.0f, 1.0f}}, {3, 3, {1.0f}, true}};
+	ScratchTerrain serial(dune);
+	ScriptRandom first(scripts[0]);
+	const auto expected = dune.RunTransportEvent(serial, first);
+	Require(expected.outcome == TerrainEventOutcome::Deposited && expected.destination.y == 3 &&
+	            serial.Read(TerrainLayer::Bedrock, dune.ToIndex1D(3, 3)) < 0.0f,
+	        "the earlier complete event must deposit and abrade at the replay source");
+
+	// The second attempt sees an empty source during speculation. On replay its
+	// first draw allows the lift, then the next draw throws after the debit.
+	ScriptObserver observer(scripts, false, 2);
+	bool threw = false;
+	try
+	{
+		dune.RunOrderedTransport({42, 1, 0, 0}, scripts.size(), {}, &observer);
+	}
+	catch (const InjectedReplayFailure &)
+	{
+		threw = true;
+	}
+	Require(threw && observer.dispositions == std::vector<Disposition>{Disposition::Validated},
+	        "failure must propagate without reporting a partial event as committed");
+	CompareResult(observer.results[0], expected);
+	serial.Compare(dune);
+}
+
 void FullStepsMatchDirectSerialAndMaintenance()
 {
 	Fixture initial;
@@ -396,5 +434,6 @@ int main()
 	AbrasionAffectsTheNextLift();
 	BudgetDiscardRestartsWithoutPartialWrites();
 	StaleStabilizationCycleRunsOutOfWorkBudget();
+	FailedReplayLeavesEarlierEventsCommitted();
 	FullStepsMatchDirectSerialAndMaintenance();
 }

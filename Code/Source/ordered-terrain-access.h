@@ -115,7 +115,7 @@ class SpeculativeTerrain final : public TerrainEventAccess
 
 // The owner writes both the live fields and the next snapshot. Replay uses
 // the same path so every new replay write participates in later validation.
-class OwnerTerrain final : public TerrainEventAccess
+class OwnerTerrain
 {
   public:
 	OwnerTerrain(Snapshot &snapshot, ScalarField2D &bedrock, ScalarField2D &sediments)
@@ -132,34 +132,71 @@ class OwnerTerrain final : public TerrainEventAccess
 		return changed[key] == batch;
 	}
 
-	float Read(TerrainLayer layer, int cell) const override
+	std::size_t Key(TerrainLayer layer, int cell) const
 	{
-		snapshot.Key(layer, cell); // Check the same cell bounds as speculative access.
-		return (layer == TerrainLayer::Bedrock ? bedrock : sediments).Get(cell);
+		return snapshot.Key(layer, cell);
 	}
 
-	void Add(TerrainLayer layer, int cell, float delta) override
+	float Read(std::size_t key) const
 	{
-		const auto key = snapshot.Key(layer, cell);
-		Write(key, (layer == TerrainLayer::Bedrock ? bedrock : sediments).Get(cell) + delta);
+		return LiveCell(key);
 	}
 
 	void Write(std::size_t key, float value)
 	{
-		const auto cells = std::size_t(snapshot.cells);
-		if (key < cells)
-			bedrock.Set(int(key), value);
-		else
-			sediments.Set(int(key - cells), value);
+		LiveCell(key) = value;
 		snapshot.values[key] = value;
 		changed[key] = batch;
 	}
 
   private:
+	float &LiveCell(std::size_t key) const
+	{
+		const auto cells = std::size_t(snapshot.cells);
+		return key < cells ? bedrock[int(key)] : sediments[int(key - cells)];
+	}
+
 	std::size_t batch = 0;
 	std::vector<std::size_t> changed;
 	Snapshot &snapshot;
 	ScalarField2D &bedrock;
 	ScalarField2D &sediments;
+};
+
+// Read current live terrain and keep only this replay's writes private. No
+// speculative limits apply. A throw drops the whole event without undo work.
+class ReplayTerrain final : public TerrainEventAccess
+{
+  public:
+	explicit ReplayTerrain(OwnerTerrain &owner) : owner(owner)
+	{
+	}
+
+	float Read(TerrainLayer layer, int cell) const override
+	{
+		const auto key = owner.Key(layer, cell);
+		const auto found = writes.find(key);
+		return found == writes.end() ? owner.Read(key) : found->second;
+	}
+
+	void Add(TerrainLayer layer, int cell, float delta) override
+	{
+		const auto key = owner.Key(layer, cell);
+		const auto found = writes.find(key);
+		if (found == writes.end())
+			writes.emplace(key, owner.Read(key) + delta);
+		else
+			found->second += delta;
+	}
+
+	void Commit()
+	{
+		for (const auto &entry : writes)
+			owner.Write(entry.first, entry.second);
+	}
+
+  private:
+	OwnerTerrain &owner;
+	std::unordered_map<std::size_t, float> writes;
 };
 } // namespace ordered_terrain

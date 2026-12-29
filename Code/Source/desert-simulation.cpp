@@ -196,7 +196,11 @@ TerrainBatchStats DuneSediment::RunOrderedTransport(const TerrainEventId &first,
 						owner.Write(entry.first, entry.second.value);
 			}
 			else
-				event.result = run(owner, id);
+			{
+				ReplayTerrain replay(owner);
+				event.result = run(replay, id);
+				replay.Commit();
+			}
 
 			++stats.attempts;
 			if (observer)
