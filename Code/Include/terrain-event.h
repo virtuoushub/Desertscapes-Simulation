@@ -18,7 +18,7 @@ class TerrainEventAccess
 	virtual ~TerrainEventAccess() = default;
 	virtual float Read(TerrainLayer layer, int cell) const = 0;
 	virtual void Add(TerrainLayer layer, int cell, float delta) = 0;
-	// A speculative adapter may abandon an attempt before the physical queue grows.
+	// Called before every sediment queue insertion, including its initial seed.
 	virtual void CheckPendingSediment(std::size_t) const
 	{
 	}

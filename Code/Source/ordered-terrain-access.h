@@ -86,7 +86,9 @@ class SpeculativeTerrain final : public TerrainEventAccess
 
 	void CheckPendingSediment(std::size_t pending) const override
 	{
-		if (pending > options.maxPendingPerAttempt)
+		// A queue can cycle between the same cells without ever growing.
+		constexpr std::size_t maxStabilizationEnqueues = 4096;
+		if (pending > options.maxPendingPerAttempt || ++stabilizationEnqueues > maxStabilizationEnqueues)
 			throw BudgetExceeded{};
 	}
 
@@ -108,6 +110,7 @@ class SpeculativeTerrain final : public TerrainEventAccess
 	const TerrainEventId &id;
 	const TerrainBatchObserver *observer;
 	mutable bool observedRead = false;
+	mutable std::size_t stabilizationEnqueues = 0;
 };
 
 // The owner writes both the live fields and the next snapshot. Replay uses

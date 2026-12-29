@@ -29,11 +29,11 @@ void Require(bool condition, const char *message)
 class Fixture : public DuneSediment
 {
   public:
-	Fixture()
+	explicit Fixture(float spacing = 1.0f)
 	{
 		nx = ny = size;
-		box = Box2D(Vector2(0), Vector2(size - 1));
-		cellSize = 1.0f;
+		box = Box2D(Vector2(0), Vector2((size - 1) * spacing));
+		cellSize = spacing;
 		matterToMove = grain;
 		wind = Vector2(1, 0);
 		bedrock = ScalarField2D(nx, ny, box, 0.0f);
@@ -329,6 +329,31 @@ void BudgetDiscardRestartsWithoutPartialWrites()
 	        "stabilization queue budget did not discard speculation");
 }
 
+void StaleStabilizationCycleRunsOutOfWorkBudget()
+{
+	Fixture dune(0.125f);
+	for (int i = 0; i < size; ++i)
+		for (int j = 0; j < size; ++j)
+			dune.Rock(i, j, 1.0f);
+	dune.Rock(2, 1, 0.0f);
+	dune.Rock(2, 2, 0.0f);
+	dune.Rock(2, 9, 0.0f);
+	dune.Sand(2, 1);
+	dune.Plant(2, 1, 0.5f);
+	dune.SetVegetationMode(true);
+	const std::vector<Script> scripts{{2, 1, {1.0f, 1.0f, 0.0f, 1.0f}}, {2, 1, {1.0f, 0.0f}}};
+	ScratchTerrain serial(dune);
+	ScriptRandom first(scripts[0]);
+	ScriptRandom second(scripts[1]);
+	Require(dune.RunTransportEvent(serial, first).destination.y == 9 &&
+	            dune.RunTransportEvent(serial, second).outcome == TerrainEventOutcome::NoSediment,
+	        "the first attempt must empty the cycling source before owner replay");
+	// On the stale snapshot, vegetation blocks the second lift and the one-grain
+	// stabilization queue oscillates with only one pending entry at a time.
+	Require(RunScripts(dune, scripts, {}, true) == std::vector<Disposition>{Disposition::Validated, Disposition::OverBudget},
+	        "speculation must abandon a cycling stabilization queue and replay");
+}
+
 void FullStepsMatchDirectSerialAndMaintenance()
 {
 	Fixture initial;
@@ -370,5 +395,6 @@ int main()
 	DisjointAttemptsCommitAcrossWorkerCounts();
 	AbrasionAffectsTheNextLift();
 	BudgetDiscardRestartsWithoutPartialWrites();
+	StaleStabilizationCycleRunsOutOfWorkBudget();
 	FullStepsMatchDirectSerialAndMaintenance();
 }
