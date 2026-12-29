@@ -43,6 +43,8 @@ To smoke-test a newly created Codespace from an authenticated machine, run `bash
 
 Run the devcontainer Bash tests with `bats tests/bash` (install `bats` through APT if needed). The suite uses controlled command fixtures for unit, regression, and bootstrap/doctor integration tests, including Focal's missing `shfmt` package and the Yarn signing-key error. A fixed-seed fuzz test exercises checkout and temporary paths containing spaces and shell metacharacters. The suite does not need sudo or network access. [GitHub Actions](.github/workflows/bash-tests.yml) also runs bootstrap and doctor against a clean Ubuntu 24.04 container; this does not replace checking a fresh Codespace on its configured image.
 
+The [lifecycle integration workflow](.github/workflows/devcontainer-lifecycle.yml) runs on changes to the devcontainer, C++ build inputs, or lifecycle test, and on manual dispatch. To run it locally with Docker, Node/npm, `jq`, and Bats, use `bats tests/integration/devcontainer-lifecycle.bats`. It builds, starts, and restarts a real devcontainer without needing a GitHub Codespace.
+
 Running the program will output 4 .jpg files (heightmaps/elevation maps) in the current directory. Tests have been made on:
 * Visual Studio 2017: double click on the solution in ./VS2017/ and Ctrl + F5 to run
 * Visual Studio 2019: double click on the solution in ./VS2019/ and Ctrl + F5 to run
