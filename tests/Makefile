@@ -13,4 +13,8 @@ test:
 	$(CXX) -std=c++14 -fopenmp -I../Code/Include $(CPPFLAGS) $(CXXFLAGS) \
 		obj-normals.cpp $(sources) $(LDFLAGS) $(LDLIBS) -o "$$out/obj-normals"; \
 	(cd "$$out" && ./obj-normals); \
-	printf '%s\n' 'PASS: OBJ normal axes and face winding'
+	printf '%s\n' 'PASS: OBJ normal axes and face winding'; \
+	$(CXX) -std=c++14 -fopenmp -I../Code/Include $(CPPFLAGS) $(CXXFLAGS) \
+		serial-terrain-step.cpp $(sources) $(LDFLAGS) -Wl,--wrap=rand $(LDLIBS) -o "$$out/serial-terrain-step"; \
+	OMP_DYNAMIC=FALSE OMP_THREAD_LIMIT=8 "$$out/serial-terrain-step"; \
+	printf '%s\n' 'PASS: serial terrain attempts and maintenance cadence'

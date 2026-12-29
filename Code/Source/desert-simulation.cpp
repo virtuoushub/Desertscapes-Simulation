@@ -1,10 +1,7 @@
 #include "desert.h"
 #include "noise.h"
 
-#include <omp.h>
-
 // File scope variables
-#define OMP_NUM_THREAD 8
 #define MAX_BOUNCE 3
 
 static float abrasionEpsilon = 0.5;
@@ -15,18 +12,15 @@ static Vector2i Next(int i, int j, int k)
 }
 
 /*!
-\brief Perform a simulation step.
+\brief Perform a serial simulation step, retaining the historical public name.
 */
 void DuneSediment::SimulationStepMultiThreadAtomic()
 {
-#pragma omp parallel num_threads(OMP_NUM_THREAD)
+	// Attempts read and write overlapping terrain cells; atomic updates alone do not make them safe to run in parallel.
+	for (int a = 0; a < nx; a++)
 	{
-#pragma omp for
-		for (int a = 0; a < nx; a++)
-		{
-			for (int b = 0; b < ny; b++)
-				SimulationStepWorldSpace();
-		}
+		for (int b = 0; b < ny; b++)
+			SimulationStepWorldSpace();
 	}
 	EndSimulationStep();
 }
